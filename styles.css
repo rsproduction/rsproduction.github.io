@@ -67,7 +67,7 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .hero__stage img.is-on { opacity: .5; transform: scale(1); }
 .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, var(--bg) 4%, rgba(8,8,10,.35) 55%, rgba(8,8,10,.6)); pointer-events: none; }
 .hero__content { position: relative; z-index: 2; }
-.hero__title { font: 400 clamp(56px, 14vw, 220px)/.86 var(--display); text-transform: uppercase; }
+.hero__title { font: 400 clamp(40px, 14vw, 220px)/.86 var(--display); text-transform: uppercase; }
 .hero__title .w { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: .02em; white-space: nowrap; }
 .hero__title .ch { display: inline-block; transform: translateY(105%); transition: transform 1s var(--ease); transition-delay: calc(var(--i) * 35ms); }
 .is-ready .hero__title .ch { transform: none; }

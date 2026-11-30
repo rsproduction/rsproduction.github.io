@@ -1,0 +1,81 @@
+// ─────────────────────────────────────────────────────────────
+//  Sync giornaliero: Instagram (API ufficiale Meta) + playlist YouTube
+//  Uso:  IG_TOKEN=... YT_PLAYLIST_ID=... node scripts/sync.mjs
+//  Scrive data/feed.json e salva le anteprime in assets/ig/.
+//  Se una fonte non risponde, mantiene i dati del giorno prima.
+// ─────────────────────────────────────────────────────────────
+import { readFile, writeFile, mkdir, readdir, unlink } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const feedPath = join(root, "data", "feed.json");
+const igDir = join(root, "assets", "ig");
+const { IG_TOKEN, YT_PLAYLIST_ID } = process.env;
+const IG_LIMIT = 8;
+
+const prev = JSON.parse(await readFile(feedPath, "utf8").catch(() => "{}"));
+const feed = { updated: prev.updated ?? null, instagram: prev.instagram || [], youtube: prev.youtube || [] };
+
+// ── Instagram ────────────────────────────────────────────────
+async function syncInstagram() {
+  if (!IG_TOKEN) { console.log("IG: IG_TOKEN mancante, salto."); return "skip"; }
+  const fields = "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp";
+  const res = await fetch(`https://graph.instagram.com/me/media?fields=${fields}&limit=${IG_LIMIT}&access_token=${IG_TOKEN}`);
+  const json = await res.json();
+  if (!res.ok || json.error) throw new Error("IG: " + (json.error?.message || res.status));
+
+  await mkdir(igDir, { recursive: true });
+  const posts = [];
+  for (const m of json.data) {
+    const src = m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url;
+    let image = null;
+    if (src) {
+      const img = await fetch(src);
+      if (img.ok) { image = `assets/ig/${m.id}.jpg`; await writeFile(join(root, image), Buffer.from(await img.arrayBuffer())); }
+    }
+    posts.push({
+      id: m.id,
+      type: m.media_product_type === "REELS" ? "REEL" : m.media_type,
+      date: m.timestamp,
+      caption: (m.caption || "").trim(),
+      permalink: m.permalink,
+      image,
+    });
+  }
+  // elimina anteprime di post non più tra gli ultimi
+  const keep = new Set(posts.map((p) => `${p.id}.jpg`));
+  for (const f of await readdir(igDir)) if (f.endsWith(".jpg") && !keep.has(f)) await unlink(join(igDir, f));
+  feed.instagram = posts;
+  console.log(`IG: ${posts.length} post aggiornati.`);
+
+  // allunga la validità del token (dura 60 giorni; il rinnovo è consentito una volta ogni 24 ore)
+  const r = await fetch(`https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${IG_TOKEN}`).then((x) => x.json()).catch(() => ({}));
+  if (r.expires_in) feed.igTokenDaysLeft = Math.floor(r.expires_in / 86400);
+  if (r.access_token && r.access_token !== IG_TOKEN) console.log("IG: ATTENZIONE, Meta ha restituito un token nuovo: aggiorna il secret IG_TOKEN su GitHub.");
+}
+
+// ── YouTube: playlist pubblica dei tuoi lavori (feed RSS, nessuna chiave API) ──
+const clean = (t) => t.replace(/\s*[([](official|video|videoclip|ufficiale|prod\.?)[^)\]]*[)\]]/gi, "").trim();
+const tag = (xml, name) => (xml.match(new RegExp(`<${name}[^>]*>([^<]*)</${name}>`)) || [])[1] || "";
+const decode = (s) => s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+
+async function syncYouTube() {
+  if (!YT_PLAYLIST_ID) { console.log("YT: YT_PLAYLIST_ID mancante, salto."); return "skip"; }
+  const res = await fetch(`https://www.youtube.com/feeds/videos.xml?playlist_id=${YT_PLAYLIST_ID}`);
+  if (!res.ok) throw new Error("YT: " + res.status);
+  const xml = await res.text();
+  feed.youtube = xml.split("<entry>").slice(1).map((e) => {
+    const full = clean(decode(tag(e, "title")));
+    const [artist, ...rest] = full.split(/\s[-–—]\s/);
+    const views = Number((e.match(/<media:statistics views="(\d+)"/) || [])[1] || 0);
+    return { youtube: tag(e, "yt:videoId"), artist: rest.length ? artist.trim() : "", title: (rest.length ? rest.join(" - ") : full).trim(), year: new Date(tag(e, "published")).getFullYear(), views };
+  });
+  console.log(`YT: ${feed.youtube.length} video dalla playlist.`);
+}
+
+for (const [name, fn] of [["Instagram", syncInstagram], ["YouTube", syncYouTube]]) {
+  try { if ((await fn()) !== "skip") feed.updated = new Date().toISOString(); } catch (e) { console.error(`${name}: errore, tengo i dati precedenti →`, e.message); }
+}
+await writeFile(feedPath, JSON.stringify(feed, null, 2) + "\n");
+console.log("feed.json scritto.");

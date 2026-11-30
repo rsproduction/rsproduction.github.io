@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Riccardo Santovito — Director · RSPRODUCTION</title>
+  <meta name="description" content="Riccardo Santovito, regista. Videoclip, fashion film e adv. Oltre 80 milioni di visualizzazioni su YouTube. Milano — Napoli." />
+  <meta property="og:title" content="Riccardo Santovito — Director" />
+  <meta property="og:description" content="Music videos · Fashion films · Ads. Visual worlds, not playback." />
+  <meta property="og:image" content="https://i.ytimg.com/vi/EnIyi_trnuc/maxresdefault.jpg" />
+  <link rel="icon" href="assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- Intro: film leader 3-2-1 (una volta per sessione, click per saltare) -->
+  <div class="intro" id="intro" aria-hidden="true">
+    <div class="intro__leader"><div class="intro__sweep"></div><span class="intro__num" id="introNum">3</span></div>
+  </div>
+
+  <div class="cursor" id="cursor" aria-hidden="true"><span id="cursorLabel"></span></div>
+
+  <header class="nav" id="nav">
+    <a href="#top" class="nav__logo" aria-label="RSPRODUCTION — home"><img src="assets/logo-white.png" alt="RSPRODUCTION" /></a>
+    <nav class="nav__links">
+      <a href="#work">Work</a>
+      <a href="#latest">Latest</a>
+      <a href="#about">About</a>
+      <a href="#contact" class="nav__cta magnetic">Booking</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero__stage" id="heroStage" aria-hidden="true"></div>
+      <div class="hero__content">
+        <h1 class="hero__title" id="heroTitle" aria-label="Riccardo Santovito">Riccardo<br />Santovito</h1>
+        <p class="hero__tag fade">Director — music videos, fashion, ads</p>
+        <p class="hero__stat fade"><strong id="statViews">0M+</strong> views on YouTube</p>
+      </div>
+      <a href="#work" class="hero__scroll fade" aria-label="Scorri ai lavori"><span></span></a>
+    </section>
+
+    <div class="marquee" aria-hidden="true"><div class="marquee__track" id="marquee"></div></div>
+
+    <section class="section" id="work">
+      <div class="section__head">
+        <h2 class="split">Work</h2>
+        <div class="filters" id="filters" aria-label="Filtra lavori"></div>
+      </div>
+      <div class="grid" id="workGrid"></div>
+    </section>
+
+    <section class="section section--alt" id="latest" hidden>
+      <div class="section__head">
+        <h2 class="split">Latest</h2>
+        <a class="muted link" id="igMore" target="_blank" rel="noopener">@_rsproduction_ ↗</a>
+      </div>
+      <div class="latest" id="latestGrid"></div>
+      <p class="muted updated" id="updated"></p>
+    </section>
+
+    <section class="section about" id="about">
+      <h2 class="split">About</h2>
+      <div>
+        <p class="lead reveal">Regista nato a Napoli, a Milano dal 2025. Ogni video è un universo con le sue regole: una storia, una metafora visiva, un dettaglio che cambia significato alla fine.</p>
+        <ul class="services" id="services"></ul>
+      </div>
+    </section>
+
+    <section class="section contact" id="contact">
+      <h2 class="contact__title split">Hai un progetto?</h2>
+      <p class="lead reveal">Raccontami artista o brand, uscita prevista e budget.</p>
+      <div class="contact__actions reveal">
+        <a class="btn btn--primary magnetic" id="mailBtn" href="#">Scrivimi</a>
+        <a class="btn magnetic" id="igBtn" href="#" target="_blank" rel="noopener">Instagram</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <img src="assets/logo-white.png" alt="RSPRODUCTION" />
+    <p class="muted">© <span id="year"></span> RSPRODUCTION</p>
+  </footer>
+
+  <dialog class="player" id="player" aria-label="Video">
+    <button class="player__close" id="playerClose" aria-label="Chiudi">✕</button>
+    <div class="player__frame" id="playerFrame"></div>
+    <div class="player__info" id="playerInfo"></div>
+  </dialog>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+# Ogni giorno alle 7:00 (ora italiana) legge Instagram e YouTube,
+# aggiorna data/feed.json e ripubblica il sito su GitHub Pages.
+name: Sync e pubblicazione
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  sync-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Sync Instagram + YouTube
+        if: github.event_name != 'push'
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          YT_PLAYLIST_ID: ${{ vars.YT_PLAYLIST_ID }}
+        run: node scripts/sync.mjs
+
+      - name: Salva i dati aggiornati
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "rs-sync-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data assets/ig
+          git diff --cached --quiet || (git commit -m "Sync giornaliero $(date +%F)" && git push)
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v4

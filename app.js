@@ -1,0 +1,201 @@
+(async () => {
+  const { SITE, SERVICES } = window;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const thumb = (id, q = "maxresdefault") => `https://i.ytimg.com/vi/${id}/${q}.jpg`;
+  const fmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + "M" : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const finePointer = matchMedia("(pointer: fine)").matches;
+  const onThumbError = (img) => img.addEventListener("error", () => { if (img.src.includes("maxresdefault")) img.src = img.src.replace("maxresdefault", "hqdefault"); }, { once: true });
+
+  // ── Dati automatici (scritti ogni giorno da scripts/sync.mjs). Se mancano, il sito usa solo data.js.
+  let feed = { instagram: [], youtube: [], updated: null };
+  try { feed = { ...feed, ...(await fetch("data/feed.json", { cache: "no-store" }).then((r) => r.json())) }; } catch {}
+
+  // Lavori = data.js + video nuovi dalla playlist YouTube non ancora presenti
+  const WORKS = [...window.WORKS];
+  for (const v of feed.youtube || []) {
+    if (!WORKS.some((w) => w.youtube === v.youtube)) WORKS.unshift({ ...v, credits: v.credits || [["Directed by", SITE.name]] });
+  }
+  for (const v of feed.youtube || []) { const w = WORKS.find((x) => x.youtube === v.youtube); if (w && v.views) w.views = v.views; }
+  const totalViews = WORKS.reduce((s, w) => s + (w.views || 0), 0);
+
+  // ── Testi animati: spezza in parole/lettere
+  const splitChars = (el) => {
+    let i = 0;
+    el.innerHTML = el.innerHTML.split(/<br\s*\/?>/i).map((line) =>
+      line.trim().split(/\s+/).map((word) => `<span class="w">${[...word].map((c) => `<span class="ch" style="--i:${i++}">${c}</span>`).join("")}</span>`).join(" ")
+    ).join("<br>");
+  };
+  splitChars($("#heroTitle"));
+  $$(".split").forEach((el) => {
+    el.innerHTML = el.textContent.trim().split(/\s+/).map((w, i) => `<span class="w"><span style="--i:${i}">${esc(w)}</span></span>`).join(" ");
+  });
+
+  // ── Hero slideshow (i video più visti) + parallax
+  const stage = $("#heroStage");
+  const heroWorks = [...WORKS].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 6);
+  const slides = heroWorks.map((w) => { const img = new Image(); img.alt = ""; img.src = thumb(w.youtube); onThumbError(img); stage.appendChild(img); return img; });
+  let cur = 0;
+  const show = (i) => slides.forEach((s, k) => s.classList.toggle("is-on", k === i));
+  show(0);
+  if (!reduced) setInterval(() => show((cur = (cur + 1) % slides.length)), 5000);
+
+  // ── Contatore 0 → 80M+
+  const countUp = () => {
+    const el = $("#statViews"), target = Math.floor(totalViews / 1e6);
+    if (reduced) { el.textContent = target + "M+"; return; }
+    const t0 = performance.now(), dur = 1800;
+    const tick = (t) => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 4); el.textContent = Math.round(target * e) + "M+"; if (p < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  };
+
+  // ── Intro film leader (una volta per sessione)
+  const intro = $("#intro");
+  const ready = () => { document.body.classList.remove("is-loading"); document.body.classList.add("is-ready"); countUp(); };
+  if (reduced || sessionStorage.getItem("rs_intro")) { intro.remove(); ready(); }
+  else {
+    document.body.classList.add("is-loading");
+    let n = 3, done = false;
+    const finish = () => { if (done) return; done = true; sessionStorage.setItem("rs_intro", "1"); intro.classList.add("is-out"); setTimeout(ready, 250); setTimeout(() => intro.remove(), 1000); };
+    const step = setInterval(() => { n--; if (n <= 0) { clearInterval(step); finish(); } else $("#introNum").textContent = n; }, 600);
+    intro.addEventListener("click", () => { clearInterval(step); finish(); });
+    addEventListener("keydown", () => { clearInterval(step); finish(); }, { once: true });
+  }
+
+  // ── Marquee artisti
+  const artists = [...new Set(WORKS.flatMap((w) => String(w.artist).split(/,|&|feat\.|\bx\b/i).map((a) => a.trim()).filter(Boolean)))];
+  const row = artists.map((a) => `<span>${esc(a)}</span>`).join("");
+  $("#marquee").innerHTML = row + row;
+
+  // ── Griglia lavori
+  const grid = $("#workGrid");
+  grid.innerHTML = WORKS.map((w, i) => `
+    <button class="card reveal" data-i="${i}" aria-label="Guarda ${esc(w.artist)} — ${esc(w.title)}">
+      <div class="card__media">
+        <img loading="lazy" src="${thumb(w.youtube)}" alt="" />
+        ${w.views >= 1e6 ? `<span class="card__views">${fmt(w.views)} views</span>` : ""}
+      </div>
+      <div class="card__meta">
+        <div class="card__title">${esc(w.title)}</div>
+        <div class="card__artist">${esc(w.artist)} · ${w.year}</div>
+      </div>
+    </button>`).join("");
+  $$("img", grid).forEach(onThumbError);
+
+  // ── Filtri con animazione FLIP
+  const years = [...new Set(WORKS.map((w) => w.year))].sort((a, b) => b - a);
+  const filters = [["Tutti", () => true], ["1M+ views", (w) => w.views >= 1e6], ...years.slice(0, 2).map((y) => [String(y), (w) => w.year === y])];
+  $("#filters").innerHTML = filters.map(([l], i) => `<button aria-pressed="${i === 0}" data-f="${i}">${esc(l)}</button>`).join("");
+  $("#filters").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    $$("#filters button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    const test = filters[+b.dataset.f][1], cards = $$(".card", grid);
+    const before = new Map(cards.map((c) => [c, c.getBoundingClientRect()]));
+    cards.forEach((c) => { c.hidden = !test(WORKS[+c.dataset.i]); });
+    if (reduced) return;
+    cards.filter((c) => !c.hidden).forEach((c) => {
+      const a = before.get(c), z = c.getBoundingClientRect();
+      if (a.width) c.animate([{ transform: `translate(${a.left - z.left}px, ${a.top - z.top}px)` }, { transform: "none" }], { duration: 600, easing: "cubic-bezier(.2,.7,.2,1)" });
+      else c.animate([{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 500, easing: "ease-out" });
+    });
+  });
+
+  // ── Anteprima video al passaggio del mouse (solo desktop)
+  if (finePointer && !reduced) {
+    let timer;
+    grid.addEventListener("mouseover", (e) => {
+      const c = e.target.closest(".card"); if (!c || c.contains(e.relatedTarget)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const id = WORKS[+c.dataset.i].youtube, media = $(".card__media", c);
+        if ($(".card__preview", media)) return;
+        const f = document.createElement("iframe");
+        f.className = "card__preview"; f.tabIndex = -1; f.title = "";
+        f.allow = "autoplay; encrypted-media";
+        f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&controls=0&start=25&playsinline=1&loop=1&playlist=${id}&modestbranding=1&iv_load_policy=3&disablekb=1`;
+        f.onload = () => setTimeout(() => f.classList.add("is-on"), 700);
+        media.appendChild(f);
+      }, 450);
+    });
+    grid.addEventListener("mouseout", (e) => {
+      const c = e.target.closest(".card"); if (!c || c.contains(e.relatedTarget)) return;
+      clearTimeout(timer); $(".card__preview", c)?.remove();
+    });
+  }
+
+  // ── Ultimi post Instagram
+  const posts = (feed.instagram || []).slice(0, 8);
+  if (posts.length) {
+    $("#latest").hidden = false;
+    $("#igMore").href = SITE.instagram;
+    const d = (s) => new Date(s).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
+    $("#latestGrid").innerHTML = posts.map((p) => {
+      // senza foto (API non ancora collegata): usa la miniatura YouTube del videoclip citato nel post
+      if (!p.image) { const w = WORKS.find((x) => (p.caption || "").toUpperCase().includes(String(x.title).toUpperCase())); if (w) p.image = thumb(w.youtube); }
+      const cap = esc((p.caption || "").split("\n")[0].slice(0, 90));
+      const icon = p.type === "VIDEO" || p.type === "REEL" ? "▶" : p.type === "CAROUSEL_ALBUM" ? "❐" : "";
+      return p.image
+        ? `<a class="post reveal" href="${esc(p.permalink)}" target="_blank" rel="noopener" data-cursor="Apri"><img loading="lazy" src="${esc(p.image)}" alt="" /><span class="post__date">${d(p.date)}</span><span class="post__type">${icon}</span><span class="post__cap">${cap}</span></a>`
+        : `<a class="post post--text reveal" href="${esc(p.permalink)}" target="_blank" rel="noopener" data-cursor="Apri"><span class="post__date">${d(p.date)}</span><span class="post__type">${icon}</span><span class="post__cap">${cap}</span></a>`;
+    }).join("");
+    $$("#latestGrid img").forEach(onThumbError);
+    if (feed.updated) $("#updated").textContent = "Aggiornato il " + new Date(feed.updated).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
+  }
+
+  // ── Servizi, contatti
+  $("#services").innerHTML = SERVICES.map(([t, d]) => `<li class="reveal"><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join("");
+  $("#mailBtn").href = `mailto:${SITE.email}?subject=${encodeURIComponent("Nuovo progetto")}&body=${encodeURIComponent("Ciao Riccardo,\n\nArtista / brand:\nProgetto:\nUscita prevista:\nBudget:\n")}`;
+  $("#igBtn").href = SITE.instagram;
+  $("#year").textContent = new Date().getFullYear();
+
+  // ── Player
+  const player = $("#player"), frame = $("#playerFrame"), info = $("#playerInfo");
+  const open = (html, infoHtml, vertical) => { frame.classList.toggle("is-vertical", !!vertical); frame.innerHTML = html; info.innerHTML = infoHtml; player.showModal(); };
+  const close = () => { frame.innerHTML = ""; player.close(); };
+  player.addEventListener("close", () => { if (!player.open) frame.innerHTML = ""; });
+  $("#playerClose").addEventListener("click", close);
+  player.addEventListener("click", (e) => { if (e.target === player) close(); });
+  grid.addEventListener("click", (e) => {
+    const c = e.target.closest(".card"); if (!c) return;
+    const w = WORKS[+c.dataset.i];
+    $(".card__preview", c)?.remove();
+    open(`<iframe src="https://www.youtube-nocookie.com/embed/${w.youtube}?autoplay=1&rel=0&modestbranding=1" title="${esc(w.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`,
+      `<div><h3>${esc(w.title)}</h3><p>${esc(w.artist)} · ${w.year}${w.views >= 1e5 ? " · " + fmt(w.views) + " views" : ""}</p></div>
+       <dl class="player__credits">${(w.credits || []).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`);
+  });
+
+  // ── Cursore personalizzato + pulsanti magnetici
+  if (finePointer && !reduced) {
+    const cur = $("#cursor"), label = $("#cursorLabel");
+    document.body.classList.add("has-cursor");
+    let x = innerWidth / 2, y = innerHeight / 2, cx = x, cy = y;
+    addEventListener("mousemove", (e) => { x = e.clientX; y = e.clientY; cur.classList.add("is-on"); }, { passive: true });
+    const loop = () => { cx += (x - cx) * .22; cy += (y - cy) * .22; cur.style.transform = `translate(${cx}px, ${cy}px)`; requestAnimationFrame(loop); };
+    loop();
+    document.addEventListener("mouseover", (e) => {
+      const big = e.target.closest(".card, .post"), link = e.target.closest("a, button");
+      cur.classList.toggle("is-big", !!big);
+      cur.classList.toggle("is-link", !big && !!link);
+      label.textContent = big ? (big.dataset.cursor || "Play") : "";
+    });
+    $$(".magnetic").forEach((m) => {
+      m.addEventListener("mousemove", (e) => { const r = m.getBoundingClientRect(); m.style.transform = `translate(${(e.clientX - r.left - r.width / 2) * .3}px, ${(e.clientY - r.top - r.height / 2) * .4}px)`; });
+      m.addEventListener("mouseleave", () => { m.style.transform = ""; });
+    });
+    // parallax hero
+    addEventListener("mousemove", (e) => { if (scrollY < innerHeight) stage.style.transform = `translate(${(e.clientX / innerWidth - .5) * -24}px, ${(e.clientY / innerHeight - .5) * -16}px)`; }, { passive: true });
+  }
+
+  // ── Nav che si nasconde scendendo + reveal allo scroll
+  const nav = $("#nav"); let lastY = 0;
+  addEventListener("scroll", () => {
+    const y = scrollY;
+    nav.classList.toggle("is-scrolled", y > 40);
+    nav.classList.toggle("is-hidden", y > 300 && y > lastY);
+    lastY = y;
+  }, { passive: true });
+  const io = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add("is-in"); io.unobserve(en.target); } }), { threshold: .15 });
+  $$(".reveal, .split").forEach((el, i) => { if (el.classList.contains("reveal")) el.style.transitionDelay = (i % 2) * 90 + "ms"; io.observe(el); });
+})();

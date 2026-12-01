@@ -15,7 +15,7 @@
 
   const STEPS = [
     { id: "type", label: "Progetto", type: "chips",
-      ask: () => "Ciao! Sono l'assistente di Riccardo. Ti faccio qualche domanda per capire il progetto, come in pre-produzione. Ci vogliono un paio di minuti.\n\nChe cosa vuoi realizzare?",
+      ask: () => "Ciao! Sono l'assistente di RSPRODUCTION. Ti faccio qualche domanda per capire il progetto, come in pre-produzione. Ci vogliono un paio di minuti.\n\nChe cosa vuoi realizzare?",
       options: ["Videoclip", "Visual / lyric video", "Fashion film", "Spot / campagna", "Contenuti social", "Shooting foto", "Altro"] },
     { id: "who", label: "Artista / brand", type: "text", placeholder: "Es. nome d'arte, band, brand…",
       ask: (a) => isMusic(a) ? "Grande. Per quale artista?" : "Perfetto. Per quale brand o progetto?" },
@@ -24,18 +24,18 @@
     { id: "track", label: "Brano", type: "track", when: isMusic,
       ask: () => "Mandami il brano: incolla un link (WeTransfer, Drive, SoundCloud, YouTube privato…)" + (SITE.upload ? " oppure caricalo qui." : ".") },
     { id: "idea", label: "Idea", type: "chips",
-      ask: () => "Hai già un'idea per il video o vuoi che sia Riccardo a proporti un concept?",
-      options: ["Ho un'idea precisa", "Ho qualche spunto", "Propone Riccardo"] },
+      ask: () => "Hai già un'idea per il video o vuoi che sia il nostro regista, Riccardo Santovito, a proporti un concept?",
+      options: ["Ho un'idea precisa", "Ho qualche spunto", "Proponete voi"] },
     { id: "ideaText", label: "Dettagli idea", type: "text", long: true, placeholder: "Scene, mood, location, personaggi…",
-      when: (a) => a.idea !== "Propone Riccardo",
+      when: (a) => a.idea !== "Proponete voi",
       ask: (a) => a.idea === "Ho un'idea precisa" ? "Raccontamela: più dettagli mi dai, meglio è." : "Dimmi gli spunti che hai, anche sparsi." },
     { id: "refs", label: "Reference", type: "chips",
-      ask: (a) => a.idea === "Propone Riccardo" ? "Ok, Riccardo ti preparerà un concept. Hai comunque delle reference (video, foto, mood) o le cerca tutte lui?" : "Hai delle reference (video, foto, mood) o preferisci che le trovi Riccardo?",
-      options: ["Sì, te le mando", "Le trova Riccardo"] },
+      ask: (a) => a.idea === "Proponete voi" ? "Ok, ti prepariamo noi un concept. Hai comunque delle reference (video, foto, mood) o le cerchiamo noi?" : "Hai delle reference (video, foto, mood) o preferisci che le troviamo noi?",
+      options: ["Sì, te le mando", "Le cercate voi"] },
     { id: "refLinks", label: "Link reference", type: "text", long: true, placeholder: "Incolla i link, uno per riga",
       when: (a) => a.refs === "Sì, te le mando", ask: () => "Incollale qui (link YouTube, Instagram, Pinterest…)." },
     { id: "role", label: "Cosa serve", type: "multi",
-      ask: () => "Cosa ti serve da Riccardo? Puoi sceglierne più di uno.",
+      ask: () => "Cosa ti serve da noi? Puoi sceglierne più di uno.",
       options: ["Regia", "Riprese", "Montaggio", "Color", "VFX / IA", "Produzione completa (troupe, location, casting)", "Foto"] },
     { id: "date", label: "Uscita", type: "chips",
       ask: () => "Quando dovrebbe uscire?",
@@ -49,9 +49,9 @@
       ask: () => "Che budget hai in mente? Serve solo a proporti la soluzione giusta.",
       options: ["Fino a 750 €", "750 – 1.500 €", "1.500 – 3.000 €", "Oltre 3.000 €", "Da definire insieme"] },
     { id: "extra", label: "Altro", type: "text", long: true, optional: true, placeholder: "Scrivi qui, oppure salta",
-      ask: () => "C'è altro che Riccardo dovrebbe sapere? Vincoli, idee, persone coinvolte…" },
+      ask: () => "C'è altro che dovremmo sapere? Vincoli, idee, persone coinvolte…" },
     { id: "contact", label: "Contatti", type: "contact",
-      ask: () => "Ultima cosa: come ti ricontatta Riccardo?" },
+      ask: () => "Ultima cosa: come ti ricontattiamo?" },
   ];
 
   let answers = {}, history = [];
@@ -185,11 +185,11 @@
 
   const summary = async () => {
     await typing();
-    bubble("Perfetto, ecco il riepilogo. Controlla e invia a Riccardo.");
+    bubble("Perfetto, ecco il riepilogo. Controlla e invialo.");
     const card = el("div", "summary");
     rows().forEach(([k, v]) => { const r = el("div", "summary__row"); r.append(el("span", "", k), el("b", "", v)); card.appendChild(r); });
     log.appendChild(card); scroll();
-    const send = el("button", "chat__send chat__send--big", "Invia a Riccardo"); send.type = "button";
+    const send = el("button", "chat__send chat__send--big", "Invia a RSPRODUCTION"); send.type = "button";
     const edit = el("button", "chip chip--ghost", "Ricomincia"); edit.type = "button"; edit.onclick = start;
     controls.append(send, edit);
     send.onclick = () => submit(send);
@@ -231,7 +231,7 @@
       if (!res.some((x) => x.status === "fulfilled")) throw new Error("nessun canale");
       clear();
       await typing();
-      bubble(`Fatto, ${c.name.split(" ")[0]}! Il brief è arrivato a Riccardo. Ti ricontatta al più presto su ${c.email}${c.phone ? " o su WhatsApp" : ""}.`);
+      bubble(`Fatto, ${c.name.split(" ")[0]}! Il brief è arrivato a RSPRODUCTION. Ti ricontattiamo al più presto su ${c.email}${c.phone ? " o su WhatsApp" : ""}.`);
       restartBtn.hidden = false;
     } catch {
       clear();

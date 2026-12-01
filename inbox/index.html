@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="inbox.css?v=4" />
+  <link rel="stylesheet" href="inbox.css?v=5" />
 </head>
 <body>
   <!-- LOGIN -->
@@ -121,10 +121,40 @@
     </form>
   </section>
 
+  <!-- VISITE DEL SITO (solo Riccardo) -->
+  <section class="screen" id="stats" hidden>
+    <header class="top">
+      <div>
+        <h1>Visite</h1>
+        <p class="muted" id="sUpd">rsproduction.it in diretta</p>
+      </div>
+    </header>
+    <div class="live">
+      <span class="live__dot"></span>
+      <b id="sLive">0</b>
+      <span id="sLiveLbl">persone sul sito adesso</span>
+    </div>
+    <div class="kpis">
+      <div><b id="sToday">0</b><span>Oggi</span></div>
+      <div><b id="sWeek">0</b><span>Ultimi 7 giorni</span></div>
+      <div><b id="sMobile">0%</b><span>Da telefono</span></div>
+    </div>
+    <div class="bars" id="sBars"></div>
+    <h3>Adesso sul sito</h3>
+    <ul class="vlist" id="sNow"></ul>
+    <p class="muted" id="sNowEmpty">Nessuno in questo momento.</p>
+    <h3>Da dove · ultimi 7 giorni</h3>
+    <ul class="places" id="sPlaces"></ul>
+    <h3>Come arrivano</h3>
+    <ul class="places" id="sRefs"></ul>
+    <p class="muted small">Visite anonime: nessun cookie, nessun IP salvato. Le tue visite non contano.</p>
+  </section>
+
   <!-- BARRA IN BASSO -->
   <nav class="bottombar" id="bottombar" hidden>
     <button data-go="list" class="is-on">📥<span>Brief</span></button>
     <button data-go="works">🎬<span>Lavori</span></button>
+    <button data-go="stats">📈<span>Visite</span></button>
   </nav>
 
   <!-- MENU -->
@@ -137,6 +167,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="inbox.js?v=4"></script>
+  <script type="module" src="inbox.js?v=5"></script>
 </body>
 </html>

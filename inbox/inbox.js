@@ -4,7 +4,7 @@ const $ = (s) => document.querySelector(s);
 const show = (id) => {
   document.querySelectorAll(".screen").forEach((s) => (s.hidden = s.id !== id));
   const bar = document.getElementById("bottombar");
-  bar.hidden = !["list", "works"].includes(id);
+  bar.hidden = !["list", "works", "stats"].includes(id);
   bar.querySelectorAll("button").forEach((b) => b.classList.toggle("is-on", b.dataset.go === id));
 };
 const toast = (t) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); };
@@ -37,6 +37,7 @@ const demoData = () => [
 async function init() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   if (DEMO) { user = { email: "demo" }; briefs = demoData(); return openList(); }
+  localStorage.setItem("rs_notrack", "1"); // su questo dispositivo le tue visite al sito non si contano
   if (!CONFIG.supabaseUrl || !CONFIG.supabaseAnonKey) return show("setup");
   const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
   sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -293,7 +294,92 @@ $("#addWorkBtn").addEventListener("click", () => openWorkForm());
 $("#wlist").addEventListener("click", (e) => { const b = e.target.closest(".witem"); if (b) openWorkForm(works.find((w) => w.id === b.dataset.id)); });
 $("#bottombar").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
-  b.dataset.go === "works" ? openWorks() : openList();
+  ({ works: openWorks, stats: openStats })[b.dataset.go]?.() ?? openList();
 });
+
+// ─────────────────────────────────────────────────────────────
+//  VISITE DEL SITO (in diretta, visibili solo a te)
+// ─────────────────────────────────────────────────────────────
+let visits = [], statsTimer = null, statsChan = null;
+const LIVE_MS = 75e3, DAY = 864e5;
+const flag = (cc) => (cc && /^[A-Za-z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc.toUpperCase()].map((ch) => 127397 + ch.charCodeAt(0))) : "🌍");
+const PAGE = { home: "Home", work: "Lavori", about: "Chi siamo", contact: "Racconta il progetto" };
+const CITY_IT = { Milan: "Milano", Naples: "Napoli", Rome: "Roma", Turin: "Torino", Florence: "Firenze", Venice: "Venezia", Genoa: "Genova", Padua: "Padova", Syracuse: "Siracusa", Leghorn: "Livorno", Mantua: "Mantova", "Reggio Calabria": "Reggio Calabria", Munich: "Monaco di Baviera", Cologne: "Colonia", Paris: "Parigi", London: "Londra", Lisbon: "Lisbona", Brussels: "Bruxelles", Geneva: "Ginevra", Zurich: "Zurigo", Lucerne: "Lucerna", Vienna: "Vienna", Athens: "Atene", Moscow: "Mosca", Seville: "Siviglia" };
+const countryIt = (() => { try { const dn = new Intl.DisplayNames(["it"], { type: "region" }); return (cc, name) => (cc ? dn.of(cc.toUpperCase()) : name); } catch { return (cc, name) => name; } })();
+const place = (v) => [CITY_IT[v.city] || v.city, countryIt(v.cc, v.country)].filter(Boolean).join(", ") || "Posizione sconosciuta";
+const source = (r) => {
+  if (!r) return "Diretto / link salvato";
+  if (/instagram/.test(r)) return "Instagram";
+  if (/facebook|fb\./.test(r)) return "Facebook";
+  if (/google/.test(r)) return "Google";
+  if (/youtube/.test(r)) return "YouTube";
+  if (/tiktok/.test(r)) return "TikTok";
+  if (/whatsapp|wa\.me/.test(r)) return "WhatsApp";
+  if (/rsproduction/.test(r)) return "Diretto / link salvato";
+  return r.replace(/^www\./, "");
+};
+const ago = (d) => { const s = Math.max(0, (Date.now() - new Date(d)) / 1000); return s < 60 ? "adesso" : s < 3600 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h"; };
+
+const demoVisits = () => {
+  const P = [["Milano", "Italia", "IT"], ["Napoli", "Italia", "IT"], ["Roma", "Italia", "IT"], ["Torino", "Italia", "IT"], ["Caserta", "Italia", "IT"], ["Lugano", "Svizzera", "CH"], ["Parigi", "Francia", "FR"]];
+  const R = ["l.instagram.com", "", "www.google.com", "", "l.instagram.com", "youtube.com"];
+  return Array.from({ length: 140 }, (_, i) => {
+    const p = P[i % 7 === 6 ? 6 : i % 5], t = Date.now() - (i < 3 ? i * 20e3 : Math.random() * 7 * DAY);
+    return { sid: "d" + i, first_seen: new Date(t - 60e3).toISOString(), last_seen: new Date(t).toISOString(), city: p[0], country: p[1], cc: p[2], device: i % 3 ? "mobile" : "desktop", page: ["home", "work", "work", "contact"][i % 4], referrer: R[i % 6], views: 1 };
+  });
+};
+
+async function loadVisits() {
+  if (DEMO) { if (!visits.length) visits = demoVisits(); return; }
+  const since = new Date(Date.now() - 7 * DAY).toISOString();
+  const { data, error } = await sb.from("visits").select("*").gte("first_seen", since).order("first_seen", { ascending: false }).limit(5000);
+  if (error) return toast("Visite non disponibili");
+  visits = data;
+}
+
+function renderStats() {
+  const now = Date.now();
+  const live = visits.filter((v) => now - new Date(v.last_seen) < LIVE_MS).sort((a, b) => new Date(b.last_seen) - new Date(a.last_seen));
+  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+  const week = visits.filter((v) => now - new Date(v.first_seen) < 7 * DAY);
+  $("#sLive").textContent = live.length;
+  $("#sLiveLbl").textContent = live.length === 1 ? "persona sul sito adesso" : "persone sul sito adesso";
+  $(".live").classList.toggle("is-zero", !live.length);
+  $("#sToday").textContent = week.filter((v) => new Date(v.first_seen) >= today0).length;
+  $("#sWeek").textContent = week.length;
+  $("#sMobile").textContent = week.length ? Math.round((week.filter((v) => v.device === "mobile").length / week.length) * 100) + "%" : "–";
+
+  // ultimi 7 giorni, un giorno per barra
+  const days = Array.from({ length: 7 }, (_, k) => { const d = new Date(today0); d.setDate(d.getDate() - (6 - k)); return d; });
+  const counts = days.map((d) => week.filter((v) => { const f = new Date(v.first_seen); return f >= d && f < new Date(d.getTime() + DAY); }).length);
+  const max = Math.max(1, ...counts);
+  $("#sBars").innerHTML = days.map((d, k) => `<div class="${k === 6 ? "is-today" : ""}"><b>${counts[k] || ""}</b><i style="height:${Math.max(3, (counts[k] / max) * 80)}px"></i><small>${k === 6 ? "oggi" : d.toLocaleDateString("it-IT", { weekday: "short" }).replace(".", "")}</small></div>`).join("");
+
+  // chi c'è adesso
+  $("#sNow").innerHTML = live.map((v) => `<li><span class="fl">${flag(v.cc)}</span><span class="who"><b>${esc(place(v))}</b><span>${v.device === "mobile" ? "📱 Telefono" : "💻 Computer"} · ${esc(PAGE[v.page] || v.page || "Home")} · da ${esc(source(v.referrer))}</span></span><span class="dot"></span></li>`).join("");
+  $("#sNowEmpty").hidden = live.length > 0;
+
+  // classifiche
+  const top = (key) => { const m = new Map(); week.forEach((v) => { const k = key(v); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]).slice(0, 8); };
+  const list = (rows, icon) => { const mx = Math.max(1, ...rows.map((r) => r[1])); return rows.map(([k, n]) => `<li><span>${icon(k)}</span><span>${esc(k.split("|")[0])}</span><b>${n}</b><span class="meter"><i style="width:${(n / mx) * 100}%"></i></span></li>`).join("") || '<li class="muted">Ancora nessuna visita.</li>'; };
+  $("#sPlaces").innerHTML = list(top((v) => `${place(v)}|${v.cc || ""}`), (k) => flag(k.split("|")[1]));
+  $("#sRefs").innerHTML = list(top((v) => source(v.referrer)), (k) => ({ Instagram: "📸", Google: "🔎", YouTube: "▶️", Facebook: "👥", TikTok: "🎵", WhatsApp: "💬" }[k] || "🔗"));
+  $("#sUpd").textContent = "rsproduction.it in diretta · aggiornato " + new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+}
+
+async function openStats() {
+  show("stats"); window.scrollTo(0, 0);
+  await loadVisits(); renderStats();
+  if (!DEMO && !statsChan) {
+    statsChan = sb.channel("visits").on("postgres_changes", { event: "*", schema: "public", table: "visits" }, (p) => {
+      if (!p.new?.sid) return;
+      const i = visits.findIndex((v) => v.sid === p.new.sid);
+      if (i >= 0) visits[i] = p.new; else visits.unshift(p.new);
+      if (!$("#stats").hidden) renderStats();
+    }).subscribe();
+  }
+  clearInterval(statsTimer);
+  statsTimer = setInterval(() => { if (!$("#stats").hidden) renderStats(); }, 10000);
+}
 
 init();

@@ -207,10 +207,28 @@
       ...Object.fromEntries(rows()),
       Inviato: new Date().toLocaleString("it-IT"),
     };
-    try {
+    // 1) database RS Inbox (app + notifica)  2) email di riserva. Basta che uno dei due riesca.
+    const toInbox = async () => {
+      const cfg = SITE.supabase;
+      if (!cfg?.url || !cfg?.anonKey) throw new Error("inbox non configurata");
+      const r = await fetch(`${cfg.url}/rest/v1/briefs`, {
+        method: "POST",
+        headers: { apikey: cfg.anonKey, Authorization: `Bearer ${cfg.anonKey}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({
+          type: answers.type, who: answers.who, contact_name: c.name, email: c.email,
+          phone: c.phone || null, instagram: c.ig || null, budget: answers.budget || null, answers: rows(),
+        }),
+      });
+      if (!r.ok) throw new Error("inbox " + r.status);
+    };
+    const toEmail = async () => {
       const r = await fetch(`https://formsubmit.co/ajax/${SITE.formEmail}`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(payload) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || String(j.success) === "false") throw new Error(j.message || r.status);
+    };
+    try {
+      const res = await Promise.allSettled([toInbox(), toEmail()]);
+      if (!res.some((x) => x.status === "fulfilled")) throw new Error("nessun canale");
       clear();
       await typing();
       bubble(`Fatto, ${c.name.split(" ")[0]}! Il brief è arrivato a Riccardo. Ti ricontatta al più presto su ${c.email}${c.phone ? " o su WhatsApp" : ""}.`);

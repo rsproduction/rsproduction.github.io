@@ -19,6 +19,20 @@
     if (!WORKS.some((w) => w.youtube === v.youtube)) WORKS.unshift({ ...v, credits: v.credits || [["Regia", SITE.name]] });
   }
   for (const v of feed.youtube || []) { const w = WORKS.find((x) => x.youtube === v.youtube); if (w && v.views) w.views = v.views; }
+  // Nuovi post Instagram (da SITE.autoSince in poi) entrano nei Lavori in automatico,
+  // tranne quelli che parlano di un video già in griglia (es. il carosello di un videoclip su YouTube).
+  const known = (cap) => WORKS.some((w) => String(cap).toUpperCase().includes(String(w.title).toUpperCase()));
+  const igWorks = (feed.instagram || [])
+    .filter((p) => p.image && p.date >= (SITE.autoSince || "9999") && !known(p.caption))
+    .map((p) => {
+      const line = (p.caption || "").split("\n")[0].replace(/[#@]\S+/g, "").trim();
+      const [left, ...right] = line.split(/\s[-–—]\s/);
+      return { ig: p.permalink, image: p.image, year: new Date(p.date).getFullYear(), date: p.date, video: p.type === "REEL" || p.type === "VIDEO",
+        artist: right.length ? left.trim() : "Instagram", title: (right.length ? right.join(" — ") : line || "Nuovo post").slice(0, 48), credit: null };
+    });
+  WORKS.unshift(...igWorks);
+  // visualizzazioni aggiornate ogni giorno da scripts/sync.mjs: il contatore sale da solo
+  for (const w of WORKS) { const n = feed.views?.[w.youtube]; if (n > (w.views || 0)) w.views = n; }
   const totalViews = WORKS.filter((w) => !w.credit).reduce((s, w) => s + (w.views || 0), 0); // solo regia
 
   // ── Testi animati: spezza in parole/lettere
@@ -74,7 +88,8 @@
   grid.innerHTML = WORKS.map((w, i) => `
     <button class="card reveal" data-i="${i}" aria-label="Guarda ${esc(w.artist)} — ${esc(w.title)}">
       <div class="card__media">
-        <img loading="lazy" src="${thumb(w.youtube)}" alt="" />
+        <img loading="lazy" src="${w.image ? esc(w.image) : thumb(w.youtube)}" alt="" />
+        ${w.ig ? `<span class="card__credit">Instagram</span>` : ""}
         ${w.views >= 1e6 ? `<span class="card__views">${fmt(w.views)} visualizzazioni</span>` : ""}
         ${w.credit ? `<span class="card__credit">${esc(w.credit)}</span>` : ""}
       </div>
@@ -111,7 +126,7 @@
       clearTimeout(timer);
       timer = setTimeout(() => {
         const id = WORKS[+c.dataset.i].youtube, media = $(".card__media", c);
-        if ($(".card__preview", media)) return;
+        if (!id || $(".card__preview", media)) return;
         const f = document.createElement("iframe");
         f.className = "card__preview"; f.tabIndex = -1; f.title = "";
         f.allow = "autoplay; encrypted-media";
@@ -124,25 +139,6 @@
       const c = e.target.closest(".card"); if (!c || c.contains(e.relatedTarget)) return;
       clearTimeout(timer); $(".card__preview", c)?.remove();
     });
-  }
-
-  // ── Ultimi post Instagram
-  const posts = (feed.instagram || []).slice(0, 8);
-  if (posts.length) {
-    $("#latest").hidden = false;
-    $("#igMore").href = SITE.instagram;
-    const d = (s) => new Date(s).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
-    $("#latestGrid").innerHTML = posts.map((p) => {
-      // senza foto (API non ancora collegata): usa la miniatura YouTube del videoclip citato nel post
-      if (!p.image) { const w = WORKS.find((x) => (p.caption || "").toUpperCase().includes(String(x.title).toUpperCase())); if (w) p.image = thumb(w.youtube); }
-      const cap = esc((p.caption || "").split("\n")[0].slice(0, 90));
-      const icon = p.type === "VIDEO" || p.type === "REEL" ? "▶" : p.type === "CAROUSEL_ALBUM" ? "❐" : "";
-      return p.image
-        ? `<a class="post reveal" href="${esc(p.permalink)}" target="_blank" rel="noopener" data-cursor="Apri"><img loading="lazy" src="${esc(p.image)}" alt="" /><span class="post__date">${d(p.date)}</span><span class="post__type">${icon}</span><span class="post__cap">${cap}</span></a>`
-        : `<a class="post post--text reveal" href="${esc(p.permalink)}" target="_blank" rel="noopener" data-cursor="Apri"><span class="post__date">${d(p.date)}</span><span class="post__type">${icon}</span><span class="post__cap">${cap}</span></a>`;
-    }).join("");
-    $$("#latestGrid img").forEach(onThumbError);
-    if (feed.updated) $("#updated").textContent = "Aggiornato il " + new Date(feed.updated).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
   }
 
   // ── Servizi, contatti
@@ -160,6 +156,11 @@
     const c = e.target.closest(".card"); if (!c) return;
     const w = WORKS[+c.dataset.i];
     $(".card__preview", c)?.remove();
+    if (w.ig) {
+      const embed = w.ig.replace(/\/?(\?.*)?$/, "/") + "embed";
+      return open(`<iframe src="${esc(embed)}" title="${esc(w.title)}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`,
+        `<div><h3>${esc(w.title)}</h3><p>${esc(w.artist)} · ${new Date(w.date).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" })}</p></div><a class="muted" href="${esc(w.ig)}" target="_blank" rel="noopener">Apri su Instagram ↗</a>`, true);
+    }
     open(`<iframe src="https://www.youtube-nocookie.com/embed/${w.youtube}?autoplay=1&rel=0&modestbranding=1" title="${esc(w.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`,
       `<div><h3>${esc(w.title)}</h3><p>${esc(w.artist)} · ${w.year}${w.views >= 1e5 ? " · " + fmt(w.views) + " visualizzazioni" : ""}</p></div>
        <dl class="player__credits">${(w.credits || []).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`);

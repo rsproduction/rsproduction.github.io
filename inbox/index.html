@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>RS Inbox</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RS Inbox" />
+  <meta name="theme-color" content="#0b0b0d" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="inbox.css?v=2" />
+</head>
+<body>
+  <!-- LOGIN -->
+  <section class="screen" id="login" hidden>
+    <img class="login__logo" src="../assets/logo-white.png" alt="RSPRODUCTION" />
+    <h1>Inbox</h1>
+    <p class="muted">Accesso riservato</p>
+    <form id="loginForm" class="login__form">
+      <input id="loginEmail" type="email" autocomplete="username" placeholder="Email" required />
+      <input id="loginPass" type="password" autocomplete="current-password" placeholder="Password" required />
+      <button class="btn" type="submit">Entra</button>
+      <p class="err" id="loginErr"></p>
+    </form>
+  </section>
+
+  <!-- SETUP mancante -->
+  <section class="screen" id="setup" hidden>
+    <img class="login__logo" src="../assets/logo-white.png" alt="RSPRODUCTION" />
+    <h1>Quasi pronto</h1>
+    <p class="muted">Inserisci URL e chiave di Supabase in <code>inbox/config.js</code>.</p>
+  </section>
+
+  <!-- LISTA -->
+  <section class="screen" id="list" hidden>
+    <header class="top">
+      <div>
+        <h1>Inbox</h1>
+        <p class="muted" id="counts"></p>
+      </div>
+      <button class="icon-btn" id="menuBtn" aria-label="Impostazioni">⋯</button>
+    </header>
+    <div class="banner" id="notifBanner" hidden>
+      <span>Attiva le notifiche per sapere subito quando arriva un brief.</span>
+      <button class="btn btn--small" id="notifBtn">Attiva</button>
+    </div>
+    <div class="banner banner--info" id="installBanner" hidden>
+      Per le notifiche aggiungi l'app alla Home: <b>Condividi</b> → <b>Aggiungi alla schermata Home</b>, poi aprila da lì.
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+    <ul class="cards" id="cards"></ul>
+    <p class="empty muted" id="empty" hidden>Nessun brief qui.</p>
+  </section>
+
+  <!-- DETTAGLIO -->
+  <section class="screen" id="detail" hidden>
+    <header class="top top--detail">
+      <button class="icon-btn" id="backBtn" aria-label="Indietro">‹</button>
+      <span class="muted" id="dDate"></span>
+      <button class="icon-btn icon-btn--danger" id="delBtn" aria-label="Elimina">🗑</button>
+    </header>
+    <div class="detail">
+      <p class="tag" id="dType"></p>
+      <h2 id="dWho"></h2>
+      <p class="contact" id="dContact"></p>
+      <div class="actions" id="dActions"></div>
+      <h3>Stato</h3>
+      <div class="status" id="dStatus"></div>
+      <h3>Brief</h3>
+      <dl class="answers" id="dAnswers"></dl>
+      <h3>Note <span class="muted saved" id="saved"></span></h3>
+      <textarea id="dNotes" rows="5" placeholder="Preventivo, accordi, cose da ricordare…"></textarea>
+    </div>
+  </section>
+
+  <!-- MENU -->
+  <dialog class="sheet" id="sheet">
+    <p class="muted" id="who"></p>
+    <button class="btn btn--ghost" id="testNotif">Prova notifica su questo telefono</button>
+    <button class="btn btn--ghost" id="logoutBtn">Esci</button>
+    <button class="btn" id="closeSheet">Chiudi</button>
+  </dialog>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="inbox.js?v=2"></script>
+</body>
+</html>

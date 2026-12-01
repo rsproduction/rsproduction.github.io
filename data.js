@@ -11,6 +11,8 @@ window.SITE = {
   email: "info.rsproduction.gfv@gmail.com",
   instagram: "https://www.instagram.com/_rsproduction_/",
   totalViewsLabel: "80M+",
+  // I post Instagram pubblicati da questa data in poi entrano da soli nella griglia Lavori
+  autoSince: "2026-12-01",
   cities: "Milano — Napoli",
 
   // Chat "Raccontami il tuo progetto"
@@ -20,6 +22,10 @@ window.SITE = {
   // Caricamento file (opzionale, gratis con un account Cloudinary).
   // Lascia null per mostrare solo il campo link.
   upload: null, // es. { cloudName: "tuo-cloud", preset: "rs_brief" }
+
+  // App RS Inbox: i brief vengono salvati qui (Supabase → Project Settings → API).
+  // Sono valori pubblici: la chiave "anon" può solo INVIARE brief, non leggerli.
+  supabase: { url: "https://eqlikvabrlotcpqjdksx.supabase.co", anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVxbGlrdmFicmxvdGNwcWpka3N4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzY3NDIsImV4cCI6MjExMTY1Mjc0Mn0.CIo3o3_6n4PMVbPoqnbPuF0myalJxsqBkUtrbdeLjok" },
 };
 
 window.WORKS = [

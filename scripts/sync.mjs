@@ -15,7 +15,7 @@ const { IG_TOKEN, YT_PLAYLIST_ID } = process.env;
 const IG_LIMIT = 8;
 
 const prev = JSON.parse(await readFile(feedPath, "utf8").catch(() => "{}"));
-const feed = { updated: prev.updated ?? null, instagram: prev.instagram || [], youtube: prev.youtube || [] };
+const feed = { updated: prev.updated ?? null, instagram: prev.instagram || [], youtube: prev.youtube || [], views: prev.views || {} };
 
 // ── Instagram ────────────────────────────────────────────────
 async function syncInstagram() {
@@ -74,7 +74,29 @@ async function syncYouTube() {
   console.log(`YT: ${feed.youtube.length} video dalla playlist.`);
 }
 
-for (const [name, fn] of [["Instagram", syncInstagram], ["YouTube", syncYouTube]]) {
+// ── Visualizzazioni aggiornate di tutti i video del sito (data.js) ──
+// Legge il conteggio pubblico dalla pagina di ogni video. Se un video non risponde, tiene il valore di ieri.
+async function syncViews() {
+  const { runInNewContext } = await import("node:vm");
+  const ctx = { window: {} };
+  runInNewContext(await readFile(join(root, "data.js"), "utf8"), ctx);
+  const ids = [...new Set([...(ctx.window.WORKS || []).map((w) => w.youtube), ...feed.youtube.map((v) => v.youtube)])].filter(Boolean);
+  const views = { ...(prev.views || {}) };
+  let ok = 0;
+  for (const id of ids) {
+    try {
+      const html = await fetch(`https://www.youtube.com/watch?v=${id}&hl=en`, { headers: { "User-Agent": "Mozilla/5.0", "Accept-Language": "en" } }).then((r) => r.text());
+      const n = Number((html.match(/"viewCount":"(\d+)"/) || [])[1]);
+      if (n > 0) { views[id] = Math.max(n, views[id] || 0); ok++; }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 400)); // gentile con YouTube
+  }
+  feed.views = views;
+  console.log(`Views: aggiornati ${ok}/${ids.length} video.`);
+  if (!ok) throw new Error("nessun video letto");
+}
+
+for (const [name, fn] of [["Instagram", syncInstagram], ["YouTube", syncYouTube], ["Views", syncViews]]) {
   try { if ((await fn()) !== "skip") feed.updated = new Date().toISOString(); } catch (e) { console.error(`${name}: errore, tengo i dati precedenti →`, e.message); }
 }
 await writeFile(feedPath, JSON.stringify(feed, null, 2) + "\n");

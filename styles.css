@@ -192,6 +192,9 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .upload__bar { height: 6px; background: #222; border-radius: 9px; overflow: hidden; }
 .upload__bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 
+/* ── CAROSELLO / BARRA (solo telefono) */
+.swipe, .tabbar { display: none; }
+
 /* ── FOOTER */
 .footer { display: flex; justify-content: space-between; align-items: center; padding: 28px var(--pad); border-top: 1px solid var(--line); }
 .footer img { height: 26px; width: auto; opacity: .8; }
@@ -221,7 +224,48 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 @media (max-width: 640px) {
   .nav__links a:not(.nav__cta) { display: none; }
   .nav__logo img { height: 26px; }
-  .grid { grid-template-columns: 1fr; }
+  /* carosello orizzontale dei lavori */
+  .grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; margin: 0 calc(-1 * var(--pad)); padding: 4px var(--pad) 6px; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .grid::-webkit-scrollbar { display: none; }
+  .grid .card { flex: 0 0 80vw; scroll-snap-align: center; transition: transform .45s var(--ease), opacity .45s; }
+  .grid .card:not(.is-active) { opacity: .4; transform: scale(.93); }
+  .card__media { aspect-ratio: 4/5; border-radius: 14px; }
+  .card__meta { flex-direction: column; gap: 2px; }
+  .card__title { font-size: 30px; }
+  .swipe { display: flex; align-items: center; gap: 12px; margin-top: 18px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .swipe__bar { flex: 1; height: 2px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .swipe__bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .35s var(--ease); }
+  .swipe__hint { animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateX(5px); } }
+  .filters { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad); scrollbar-width: none; }
+  .filters::-webkit-scrollbar { display: none; }
+  .filters button { white-space: nowrap; }
+  .section__head { margin-bottom: 20px; gap: 14px; }
+
+  /* sezioni compatte */
+  .section { padding: 64px var(--pad); }
+  h2 { font-size: 48px; }
+  .hero { height: 88svh; min-height: 520px; padding-bottom: 96px; }
+  .marquee { padding: 12px 0; }
+  .marquee__track span { font-size: 24px; padding: 0 18px; }
+  .services { display: flex; flex-wrap: wrap; gap: 8px; border: 0; margin-top: 24px; }
+  .services li { flex-direction: row; border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; }
+  .services li:hover { padding-left: 16px; }
+  .services b { font: 500 14px/1.2 var(--sans); text-transform: none; }
+  .services span { display: none; }
+  .about { gap: 16px; }
+  .contact { gap: 16px; }
+  .contact__title { font-size: 44px; }
+
+  /* barra in basso */
+  .nav__links { display: none; }
+  .tabbar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 60; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px; background: rgba(20,20,24,.82); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,.08); border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.5); transform: translateY(140%); transition: transform .5s var(--ease); }
+  .is-ready .tabbar { transform: none; }
+  .tabbar a { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 16px; font-size: 11px; color: var(--muted); transition: background .25s, color .25s; }
+  .tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+  .tabbar a.is-on { color: var(--text); background: rgba(255,255,255,.08); }
+  .tabbar__cta { color: #0b0b0b !important; background: var(--accent) !important; font-weight: 500; }
+  .footer { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
   .latest { gap: 8px; }
   .services li { flex-direction: column; gap: 4px; }
   .services span { text-align: left; }

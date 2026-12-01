@@ -118,6 +118,34 @@
     });
   });
 
+  // ── Telefono: carosello orizzontale con card attiva, contatore e barra
+  const mobile = matchMedia("(max-width: 640px)");
+  const visibleCards = () => $$(".card", grid).filter((c) => !c.hidden);
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const updateSwipe = () => {
+    if (!mobile.matches) return;
+    const cards = visibleCards(); if (!cards.length) return;
+    const mid = grid.getBoundingClientRect().left + grid.clientWidth / 2;
+    let best = 0, dist = Infinity;
+    cards.forEach((c, i) => { const r = c.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < dist) { dist = d; best = i; } });
+    cards.forEach((c, i) => c.classList.toggle("is-active", i === best));
+    $("#swipeCount").textContent = pad2(best + 1) + " / " + pad2(cards.length);
+    $("#swipeBar").style.width = ((best + 1) / cards.length) * 100 + "%";
+    $(".swipe__hint").style.visibility = best === 0 ? "visible" : "hidden";
+  };
+  let swipeRaf;
+  grid.addEventListener("scroll", () => { cancelAnimationFrame(swipeRaf); swipeRaf = requestAnimationFrame(updateSwipe); }, { passive: true });
+  $("#filters").addEventListener("click", () => setTimeout(() => { grid.scrollTo({ left: 0, behavior: "smooth" }); updateSwipe(); }, 20));
+  mobile.addEventListener("change", updateSwipe);
+  updateSwipe();
+
+  // ── Telefono: barra in basso con la sezione attiva
+  const tabs = $$("#tabbar a");
+  const secIo = new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (en.isIntersecting) tabs.forEach((t) => t.classList.toggle("is-on", t.dataset.s === en.target.id));
+  }), { rootMargin: "-45% 0px -45% 0px" });
+  ["work", "about", "contact"].forEach((id) => secIo.observe(document.getElementById(id)));
+
   // ── Anteprima video al passaggio del mouse (solo desktop)
   if (finePointer && !reduced) {
     let timer;

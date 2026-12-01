@@ -92,9 +92,9 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .marquee { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow: hidden; padding: 18px 0; }
 .marquee__track { display: flex; width: max-content; animation: marquee 40s linear infinite; }
 .marquee:hover .marquee__track { animation-play-state: paused; }
-.marquee__track span { font: 400 clamp(26px, 3vw, 40px)/1 var(--display); text-transform: uppercase; padding: 0 28px; white-space: nowrap; color: #5d5c59; transition: color .3s; }
-.marquee__track span:hover { color: var(--text); }
-.marquee__track span::after { content: "✦"; font-size: .45em; color: var(--accent); margin-left: 56px; vertical-align: middle; }
+.marquee__track .mq { font: 400 clamp(26px, 3vw, 40px)/1 var(--display); text-transform: uppercase; padding: 0 28px; white-space: nowrap; color: #5d5c59; transition: color .3s; background: none; border: 0; cursor: pointer; }
+.marquee__track .mq:hover, .marquee__track .mq:focus-visible { color: var(--text); outline: none; }
+.marquee__track .mq::after { content: "✦"; font-size: .45em; color: var(--accent); margin-left: 56px; vertical-align: middle; }
 @keyframes marquee { to { transform: translateX(-50%); } }
 
 /* ── SECTIONS */
@@ -114,6 +114,8 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .filters button { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); transition: .25s; }
 .filters button:hover { color: var(--text); border-color: var(--muted); }
 .filters button[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+.filters .is-artist[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #0b0b0b; animation: msgIn .4s var(--ease); }
+.filters .is-artist span { margin-left: 4px; opacity: .7; }
 
 /* ── WORK GRID */
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: clamp(16px, 2.4vw, 36px); }
@@ -255,7 +257,7 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
   h2 { font-size: 48px; }
   .hero { height: 88svh; min-height: 520px; padding-bottom: 96px; }
   .marquee { padding: 12px 0; }
-  .marquee__track span { font-size: 24px; padding: 0 18px; }
+  .marquee__track .mq { font-size: 24px; padding: 0 18px; }
   .services { display: flex; flex-wrap: wrap; gap: 8px; border: 0; margin-top: 24px; }
   .services li { flex-direction: row; border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; }
   .services li:hover { padding-left: 16px; }

@@ -39,7 +39,7 @@
           onStateChange: (e) => {
             clearTimeout(v.t);
             // si mostra solo dopo l'icona "play" di YouTube, e sparisce subito se va in pausa
-            if (e.data === 1) { noCaptions(e.target); v.t = setTimeout(() => { if (!v.dead) v.box.classList.add("is-on"); }, 700); onPlay?.(v); }
+            if (e.data === 1) { noCaptions(e.target); v.t = setTimeout(() => { if (!v.dead) v.box.classList.add("is-on"); }, v.shown ? 300 : 3000); v.shown = true; /* la prima volta YouTube mostra titolo e pulsanti per ~3s: resta la copertina */ onPlay?.(v); }
             if (e.data === 2 || e.data === 3) v.box.classList.remove("is-on"); // in pausa: torna la copertina (niente icona di YouTube)
             if (e.data === 0) onEnd?.(v);
           },
@@ -119,7 +119,7 @@
       if (!heroV.p?.loadVideoById || !heroVisible || $("#player").open) return;
       heroI = (heroI + 1) % heroWorks.length;
       const w = heroWorks[heroI];
-      heroV.box.classList.remove("is-on");
+      heroV.box.classList.remove("is-on"); heroV.shown = false;
       heroStage.classList.add("is-cut");
       setTimeout(() => { safe(() => heroV.p.loadVideoById({ videoId: w.youtube, startSeconds: 40 })); heroShow(heroI); heroCaption(w); heroStage.classList.remove("is-cut"); }, 380);
     };
@@ -151,9 +151,11 @@
   }
 
   // ── Marquee artisti
-  const artists = [...new Set(WORKS.flatMap((w) => String(w.artist).split(/,|&|feat\.|\bx\b/i).map((a) => a.trim()).filter((a) => a && a !== "Instagram")))];
-  const row = artists.map((a) => `<span>${esc(a)}</span>`).join("");
-  $("#marquee").innerHTML = row + row;
+  // ── Marquee artisti: ogni nome è cliccabile e apre i suoi video nella galleria
+  const splitArtists = (s) => String(s).split(/,|&|feat\.|\bx\b/i).map((a) => a.trim()).filter((a) => a && a !== "Instagram");
+  const artists = [...new Set(WORKS.flatMap((w) => splitArtists(w.artist)))];
+  const row = (copy) => artists.map((a) => `<button type="button" class="mq" data-a="${esc(a)}"${copy ? ' tabindex="-1" aria-hidden="true"' : ""} aria-label="Guarda i video di ${esc(a)}">${esc(a)}</button>`).join("");
+  $("#marquee").innerHTML = row(false) + row(true);
 
   // ─────────────────────────────────────────────────────────────
   //  GALLERIA "BOBINA": uno schermo grande + pellicola di miniature
@@ -283,11 +285,30 @@
   const years = [...new Set(WORKS.map((w) => w.year))].sort((a, b) => b - a);
   const filters = [["Tutti", () => true], ["In evidenza", (w) => w.featured || w.views >= 5e6], ["Regia", (w) => !w.credit], ...years.slice(0, 2).map((y) => [String(y), (w) => w.year === y]), [`${years[years.length - 1]}–${years[2]}`, (w) => w.year <= years[2]]];
   $("#filters").innerHTML = filters.map(([l], i) => `<button aria-pressed="${i === 0}" data-f="${i}">${esc(l)}</button>`).join("");
+  const applyList = (l) => { list = l; userMoved(); renderStrip(); strip.scrollTo({ left: 0 }); show(0, 1); };
+  const dropArtistChip = () => { const old = $("#filters .is-artist"); if (old) old.remove(); };
   $("#filters").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
+    if (b.classList.contains("is-artist")) { dropArtistChip(); $$("#filters button").forEach((x, i) => x.setAttribute("aria-pressed", i === 0)); return applyList(WORKS.slice()); }
+    dropArtistChip();
     $$("#filters button").forEach((x) => x.setAttribute("aria-pressed", x === b));
-    list = WORKS.filter(filters[+b.dataset.f][1]);
-    userMoved(); renderStrip(); strip.scrollTo({ left: 0 }); show(0, 1);
+    applyList(WORKS.filter(filters[+b.dataset.f][1]));
+  });
+  // clic su un artista nella fascia dei nomi → la galleria mostra solo i suoi video
+  $("#marquee").addEventListener("click", (e) => {
+    const b = e.target.closest(".mq"); if (!b) return;
+    const name = b.dataset.a;
+    const mine = WORKS.filter((w) => splitArtists(w.artist).includes(name));
+    if (!mine.length) return;
+    dropArtistChip();
+    $$("#filters button").forEach((x) => x.setAttribute("aria-pressed", "false"));
+    const chip = document.createElement("button");
+    chip.type = "button"; chip.className = "is-artist"; chip.setAttribute("aria-pressed", "true");
+    chip.setAttribute("aria-label", `Stai vedendo i video di ${name}. Tocca per tornare a tutti`);
+    chip.innerHTML = `${esc(name)} <span aria-hidden="true">✕</span>`;
+    $("#filters").prepend(chip);
+    applyList(mine);
+    $("#work").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   });
 
   renderStrip();

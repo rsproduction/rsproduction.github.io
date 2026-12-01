@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=16" />
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -51,8 +51,23 @@
         <h2 class="split">Lavori</h2>
         <div class="filters" id="filters" aria-label="Filtra lavori"></div>
       </div>
-      <div class="grid" id="workGrid"></div>
-      <div class="swipe" id="swipe" aria-hidden="true"><span id="swipeCount">01 / 01</span><div class="swipe__bar"><i id="swipeBar"></i></div><span class="swipe__hint">Scorri →</span></div>
+      <div class="reel" id="reel">
+        <div class="reel__screen" id="reelScreen" role="button" tabindex="0" aria-label="Guarda il lavoro">
+          <div class="reel__shade" aria-hidden="true"></div>
+          <div class="reel__info" id="reelInfo">
+            <p class="reel__meta" id="reelMeta"></p>
+            <h3 class="reel__title" id="reelTitle"></h3>
+            <p class="reel__artist" id="reelArtist"></p>
+            <p class="reel__views" id="reelViews"></p>
+            <span class="reel__play">▶ Guarda</span>
+          </div>
+          <span class="reel__count" id="reelCount"></span>
+          <button class="reel__nav reel__nav--prev" id="reelPrev" type="button" aria-label="Lavoro precedente">‹</button>
+          <button class="reel__nav reel__nav--next" id="reelNext" type="button" aria-label="Lavoro successivo">›</button>
+          <div class="reel__progress"><i id="reelProgress"></i></div>
+        </div>
+        <div class="reel__strip" id="reelStrip" aria-label="Tutti i lavori"></div>
+      </div>
     </section>
 
 
@@ -99,8 +114,8 @@
     <div class="player__info" id="playerInfo"></div>
   </dialog>
 
-  <script src="data.js?v=13"></script>
-  <script src="app.js?v=13"></script>
-  <script src="chat.js?v=13"></script>
+  <script src="data.js?v=16"></script>
+  <script src="app.js?v=16"></script>
+  <script src="chat.js?v=16"></script>
 </body>
 </html>

@@ -193,7 +193,7 @@ const ROLES = ["Regia", "Co-regia", "Riprese", "Montaggio", "Color", "VFX", "2°
 let works = [], editing = null;
 const ytId = (u) => (String(u).match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/) || [])[1] || null;
 const isIg = (u) => /^https:\/\/(www\.)?instagram\.com\/(p|reel|tv)\//i.test(u);
-const workThumb = (w) => w.youtube ? `https://i.ytimg.com/vi/${w.youtube}/hqdefault.jpg` : null;
+const workThumb = (w) => w.cover || (w.youtube ? `https://i.ytimg.com/vi/${w.youtube}/mqdefault.jpg` : null);
 
 async function loadWorks() {
   if (DEMO) { works = works.length ? works : [{ id: "w1", title: "Nuovo video", artist: "Artista demo", role: "Regia", url: "https://www.youtube.com/watch?v=QTJHE4pM_YI", youtube: "QTJHE4pM_YI", date: "2026-12-01", credits: "", visible: true }]; return; }
@@ -206,9 +206,10 @@ function renderWorks() {
   $("#wlist").innerHTML = works.map((w) => `
     <li><button class="witem ${w.visible ? "" : "is-hidden"}" data-id="${w.id}">
       ${workThumb(w) ? `<img src="${workThumb(w)}" alt="" />` : `<span class="wph">📷</span>`}
-      <span><b>${esc(w.title)}</b><small>${esc(w.artist)} · ${esc(w.role)} · ${new Date(w.date).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" })}${w.visible ? "" : " · nascosto"}</small></span>
+      <span><b>${w.featured ? "★ " : ""}${esc(w.title)}</b><small>${esc(w.artist)} · ${esc(w.role)} · ${new Date(w.date).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" })}${w.visible ? "" : " · nascosto"}</small></span>
     </button></li>`).join("");
   $("#wempty").hidden = works.length > 0;
+  $("#wCount").textContent = `${works.length} lavori · tocca per modificare`;
 }
 
 async function openWorks() { show("works"); await loadWorks(); renderWorks(); }
@@ -224,6 +225,8 @@ function openWorkForm(w = null) {
   $("#wDate").value = w?.date || new Date().toISOString().slice(0, 10);
   $("#wCredits").value = w?.credits || "";
   $("#wVisible").checked = w ? w.visible : true;
+  $("#wFeatured").checked = !!w?.featured;
+  $("#wCover").value = w?.cover || "";
   const role = w?.role || "Regia";
   $("#wRole").innerHTML = ROLES.map((r) => `<button type="button" data-r="${r}" class="${r === role ? "is-on" : ""}">${r}</button>`).join("");
   $("#wSave").textContent = w ? "Salva modifiche" : "Pubblica sul sito";
@@ -231,10 +234,12 @@ function openWorkForm(w = null) {
 }
 
 function updatePreview() {
-  const id = ytId($("#wUrl").value);
-  $("#wPreview").hidden = !id;
-  if (id) $("#wThumb").src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+  const id = ytId($("#wUrl").value), cover = $("#wCover")?.value.trim();
+  const src = /^https:\/\//.test(cover || "") ? cover : id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+  $("#wPreview").hidden = !src;
+  if (src) $("#wThumb").src = src;
 }
+$("#wCover")?.addEventListener("input", updatePreview);
 
 // Incollando un link YouTube compila da solo titolo e artista ("Artista - Titolo (Official Video)")
 $("#wUrl").addEventListener("input", async () => {
@@ -264,6 +269,7 @@ $("#wForm").addEventListener("submit", async (e) => {
     title: $("#wTitle").value.trim(), artist: $("#wArtist").value.trim(),
     role: $("#wRole .is-on")?.dataset.r || "Regia",
     date: $("#wDate").value, credits: $("#wCredits").value.trim(), visible: $("#wVisible").checked,
+    featured: $("#wFeatured").checked, cover: $("#wCover").value.trim() || null,
   };
   $("#wSave").disabled = true;
   let error = null;

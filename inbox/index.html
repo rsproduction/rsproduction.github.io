@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="inbox.css?v=3" />
+  <link rel="stylesheet" href="inbox.css?v=4" />
 </head>
 <body>
   <!-- LOGIN -->
@@ -84,7 +84,7 @@
     <header class="top">
       <div>
         <h1>Lavori</h1>
-        <p class="muted">Quello che aggiungi qui va subito sul sito</p>
+        <p class="muted" id="wCount">Quello che aggiungi qui va subito sul sito</p>
       </div>
       <button class="icon-btn icon-btn--accent" id="addWorkBtn" aria-label="Aggiungi lavoro">＋</button>
     </header>
@@ -112,6 +112,10 @@
       <label>Crediti <span class="muted">(facoltativo, uno per riga: "DOP: @nome")</span>
         <textarea id="wCredits" rows="4" maxlength="600" placeholder="DOP: @vittorio_cicciarello&#10;VFX: @riky.b_333"></textarea>
       </label>
+      <label>Copertina <span class="muted">(facoltativa: link a un'immagine. Se vuota usa quella di YouTube)</span>
+        <input id="wCover" type="url" inputmode="url" placeholder="https://…" />
+      </label>
+      <label class="wcheck"><input id="wFeatured" type="checkbox" /> In evidenza (filtro "In evidenza" sul sito)</label>
       <label class="wcheck"><input id="wVisible" type="checkbox" checked /> Visibile sul sito</label>
       <button class="btn" type="submit" id="wSave">Pubblica sul sito</button>
     </form>
@@ -133,6 +137,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="inbox.js?v=3"></script>
+  <script type="module" src="inbox.js?v=4"></script>
 </body>
 </html>

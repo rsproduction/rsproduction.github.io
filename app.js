@@ -189,7 +189,7 @@
     if (!w?.youtube || reduced || lay._v || !inView || $("#player").open) return;
     lay._v = makeVideo(lay, w.youtube, { start: 30, onPlay: (v) => { applySound(v); lay.classList.add("is-live"); } });
   };
-  const chars = (t) => { let i = 0; return esc(t).split(/\s+/).map((wd) => `<span class="w">${[...wd].map((c) => `<span class="ch" style="--i:${i++}">${c}</span>`).join("")}</span>`).join(" "); };
+  const chars = (t) => { let i = 0; return String(t).trim().split(/\s+/).map((wd) => `<span class="w">${[...wd].map((c) => `<span class="ch" style="--i:${i++}">${esc(c)}</span>`).join("")}</span>`).join(" "); };
 
   const show = (i, dir = 1) => {
     if (!list.length) return;

@@ -363,6 +363,8 @@
     document.addEventListener("mouseover", (e) => {
       const big = e.target.closest(".reel__screen"), link = e.target.closest("a, button");
       const nav = e.target.closest(".reel__nav");
+      // sulla scritta RS PRODUCTION il cursore diventa una lente che inverte i colori (come sul logo)
+      cur.classList.toggle("is-lens", !!e.target.closest("#heroTitle"));
       cur.classList.toggle("is-big", !!big && !nav);
       cur.classList.toggle("is-link", (!big || nav) && !!link);
       label.textContent = big && !nav ? "Guarda" : "";

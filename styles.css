@@ -48,6 +48,7 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .cursor.is-big { width: 86px; height: 86px; margin: -43px 0 0 -43px; mix-blend-mode: normal; background: var(--accent); }
 .cursor.is-big span { opacity: 1; }
 .cursor.is-link { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
+.cursor.is-lens { width: clamp(120px, 11vw, 200px); height: clamp(120px, 11vw, 200px); margin: calc(clamp(120px, 11vw, 200px) / -2) 0 0 calc(clamp(120px, 11vw, 200px) / -2); }
 @media (pointer: fine) { body.has-cursor, body.has-cursor a, body.has-cursor button { cursor: none; } }
 
 /* ── NAV */

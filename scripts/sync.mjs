@@ -21,9 +21,20 @@ const feed = { updated: prev.updated ?? null, instagram: prev.instagram || [], y
 async function syncInstagram() {
   if (!IG_TOKEN) { console.log("IG: IG_TOKEN mancante, salto."); return "skip"; }
   const fields = "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp";
-  const res = await fetch(`https://graph.instagram.com/me/media?fields=${fields}&limit=${IG_LIMIT}&access_token=${IG_TOKEN}`);
-  const json = await res.json();
-  if (!res.ok || json.error) throw new Error("IG: " + (json.error?.message || res.status));
+  // Token "Instagram Login" (IGAA…) → graph.instagram.com; token di sistema/Facebook (EAA…) → graph.facebook.com con l'ID dell'account
+  const IG_USER_ID = process.env.IG_USER_ID || "17841405655538514"; // @_rsproduction_
+  const urls = [
+    `https://graph.instagram.com/me/media?fields=${fields}&limit=${IG_LIMIT}&access_token=${IG_TOKEN}`,
+    `https://graph.facebook.com/v21.0/${IG_USER_ID}/media?fields=${fields}&limit=${IG_LIMIT}&access_token=${IG_TOKEN}`,
+  ];
+  let json = null, lastErr = "";
+  for (const u of urls) {
+    const res = await fetch(u);
+    const j = await res.json().catch(() => ({}));
+    if (res.ok && Array.isArray(j.data)) { json = j; break; }
+    lastErr = j.error?.message || res.status;
+  }
+  if (!json) throw new Error("IG: " + lastErr);
 
   await mkdir(igDir, { recursive: true });
   const posts = [];
@@ -80,7 +91,14 @@ async function syncViews() {
   const { runInNewContext } = await import("node:vm");
   const ctx = { window: {} };
   runInNewContext(await readFile(join(root, "data.js"), "utf8"), ctx);
-  const ids = [...new Set([...(ctx.window.WORKS || []).map((w) => w.youtube), ...feed.youtube.map((v) => v.youtube)])].filter(Boolean);
+  // + i video aggiunti dall'app RS Inbox (tabella works, lettura pubblica)
+  let appIds = [];
+  const sbc = ctx.window.SITE?.supabase;
+  if (sbc?.url) {
+    appIds = await fetch(`${sbc.url}/rest/v1/works?select=youtube&visible=eq.true`, { headers: { apikey: sbc.anonKey, Authorization: `Bearer ${sbc.anonKey}` } })
+      .then((r) => (r.ok ? r.json() : [])).then((rows) => rows.map((r) => r.youtube)).catch(() => []);
+  }
+  const ids = [...new Set([...(ctx.window.WORKS || []).map((w) => w.youtube), ...feed.youtube.map((v) => v.youtube), ...appIds])].filter(Boolean);
   const views = { ...(prev.views || {}) };
   let ok = 0;
   for (const id of ids) {

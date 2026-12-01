@@ -15,6 +15,27 @@
 
   // Lavori = data.js + video nuovi dalla playlist YouTube non ancora presenti
   const WORKS = [...window.WORKS];
+
+  // Lavori aggiunti dall'app RS Inbox (tabella "works" su Supabase): compaiono subito, senza ripubblicare
+  try {
+    const sbc = SITE.supabase;
+    const rows = await fetch(`${sbc.url}/rest/v1/works?select=*&visible=eq.true&order=date.desc`, { headers: { apikey: sbc.anonKey, Authorization: `Bearer ${sbc.anonKey}` } }).then((r) => (r.ok ? r.json() : []));
+    const recent = Date.now() - 90 * 864e5;
+    const fresh = [], older = [];
+    for (const r of rows) {
+      if (r.youtube && WORKS.some((w) => w.youtube === r.youtube)) continue; // già presente
+      const credits = String(r.credits || "").split("\n").map((l) => l.split(/:\s*/)).filter((p) => p.length > 1 && p[0].trim()).map(([k, ...v]) => [k.trim(), v.join(": ").trim()]);
+      const w = {
+        title: r.title, artist: r.artist, year: new Date(r.date).getFullYear(), date: r.date,
+        youtube: r.youtube || null, ig: r.youtube ? null : r.url, views: 0,
+        credit: ["Regia", "Co-regia"].includes(r.role) ? null : r.role,
+        credits: [[r.role === "Co-regia" ? "Co-regia" : r.role, SITE.name], ...credits],
+      };
+      (new Date(r.date) >= recent ? fresh : older).push(w);
+    }
+    WORKS.unshift(...fresh); // i lavori recenti in cima
+    WORKS.push(...older);    // quelli di archivio in fondo
+  } catch {}
   for (const v of feed.youtube || []) {
     if (!WORKS.some((w) => w.youtube === v.youtube)) WORKS.unshift({ ...v, credits: v.credits || [["Regia", SITE.name]] });
   }
@@ -88,7 +109,7 @@
   grid.innerHTML = WORKS.map((w, i) => `
     <button class="card reveal" data-i="${i}" aria-label="Guarda ${esc(w.artist)} — ${esc(w.title)}">
       <div class="card__media">
-        <img loading="lazy" src="${w.image ? esc(w.image) : thumb(w.youtube)}" alt="" />
+        ${w.image || w.youtube ? `<img loading="lazy" src="${w.image ? esc(w.image) : thumb(w.youtube)}" alt="" />` : `<span class="card__ph">${esc(w.title)}</span>`}
         ${w.ig ? `<span class="card__credit">Instagram</span>` : ""}
         ${w.views >= 1e6 ? `<span class="card__views">${fmt(w.views)} visualizzazioni</span>` : ""}
         ${w.credit ? `<span class="card__credit">${esc(w.credit)}</span>` : ""}

@@ -1,7 +1,12 @@
 import { CONFIG } from "./config.js?v=1";
 
 const $ = (s) => document.querySelector(s);
-const show = (id) => document.querySelectorAll(".screen").forEach((s) => (s.hidden = s.id !== id));
+const show = (id) => {
+  document.querySelectorAll(".screen").forEach((s) => (s.hidden = s.id !== id));
+  const bar = document.getElementById("bottombar");
+  bar.hidden = !["list", "works"].includes(id);
+  bar.querySelectorAll("button").forEach((b) => b.classList.toggle("is-on", b.dataset.go === id));
+};
 const toast = (t) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const linkify = (s) => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
@@ -180,5 +185,109 @@ $("#testNotif").addEventListener("click", async () => {
   reg.showNotification("Nuovo brief · Videoclip", { body: "Prova — le notifiche funzionano", icon: "icon-192.png" });
 });
 $("#logoutBtn").addEventListener("click", async () => { if (sb) await sb.auth.signOut(); location.reload(); });
+
+// ─────────────────────────────────────────────────────────────
+//  LAVORI: aggiunti dall'app → tabella "works" → compaiono subito sul sito
+// ─────────────────────────────────────────────────────────────
+const ROLES = ["Regia", "Co-regia", "Riprese", "Montaggio", "Color", "VFX", "2° assistente camera"];
+let works = [], editing = null;
+const ytId = (u) => (String(u).match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/) || [])[1] || null;
+const isIg = (u) => /^https:\/\/(www\.)?instagram\.com\/(p|reel|tv)\//i.test(u);
+const workThumb = (w) => w.youtube ? `https://i.ytimg.com/vi/${w.youtube}/hqdefault.jpg` : null;
+
+async function loadWorks() {
+  if (DEMO) { works = works.length ? works : [{ id: "w1", title: "Nuovo video", artist: "Artista demo", role: "Regia", url: "https://www.youtube.com/watch?v=QTJHE4pM_YI", youtube: "QTJHE4pM_YI", date: "2026-12-01", credits: "", visible: true }]; return; }
+  const { data, error } = await sb.from("works").select("*").order("date", { ascending: false });
+  if (error) return toast("Errore nel caricamento dei lavori");
+  works = data;
+}
+
+function renderWorks() {
+  $("#wlist").innerHTML = works.map((w) => `
+    <li><button class="witem ${w.visible ? "" : "is-hidden"}" data-id="${w.id}">
+      ${workThumb(w) ? `<img src="${workThumb(w)}" alt="" />` : `<span class="wph">📷</span>`}
+      <span><b>${esc(w.title)}</b><small>${esc(w.artist)} · ${esc(w.role)} · ${new Date(w.date).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" })}${w.visible ? "" : " · nascosto"}</small></span>
+    </button></li>`).join("");
+  $("#wempty").hidden = works.length > 0;
+}
+
+async function openWorks() { show("works"); await loadWorks(); renderWorks(); }
+
+function openWorkForm(w = null) {
+  editing = w;
+  show("workForm"); window.scrollTo(0, 0);
+  $("#wFormTitle").textContent = w ? "Modifica lavoro" : "Nuovo lavoro";
+  $("#wDel").hidden = !w;
+  $("#wUrl").value = w?.url || "";
+  $("#wTitle").value = w?.title || "";
+  $("#wArtist").value = w?.artist || "";
+  $("#wDate").value = w?.date || new Date().toISOString().slice(0, 10);
+  $("#wCredits").value = w?.credits || "";
+  $("#wVisible").checked = w ? w.visible : true;
+  const role = w?.role || "Regia";
+  $("#wRole").innerHTML = ROLES.map((r) => `<button type="button" data-r="${r}" class="${r === role ? "is-on" : ""}">${r}</button>`).join("");
+  $("#wSave").textContent = w ? "Salva modifiche" : "Pubblica sul sito";
+  updatePreview();
+}
+
+function updatePreview() {
+  const id = ytId($("#wUrl").value);
+  $("#wPreview").hidden = !id;
+  if (id) $("#wThumb").src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+}
+
+// Incollando un link YouTube compila da solo titolo e artista ("Artista - Titolo (Official Video)")
+$("#wUrl").addEventListener("input", async () => {
+  updatePreview();
+  const url = $("#wUrl").value.trim();
+  if (!ytId(url) || $("#wTitle").value) return;
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`).then((x) => x.json());
+    const clean = String(r.title || "").replace(/\s*[([](official|video|videoclip|ufficiale|visual|prod\.?)[^)\]]*[)\]]/gi, "").trim();
+    const [a, ...t] = clean.split(/\s[-–—]\s/);
+    if (t.length) { $("#wArtist").value ||= a.trim(); $("#wTitle").value ||= t.join(" - ").trim(); }
+    else { $("#wTitle").value ||= clean; $("#wArtist").value ||= r.author_name || ""; }
+  } catch {}
+});
+
+$("#wRole").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  [...$("#wRole").children].forEach((x) => x.classList.toggle("is-on", x === b));
+});
+
+$("#wForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = $("#wUrl").value.trim();
+  if (!ytId(url) && !isIg(url)) return toast("Incolla un link YouTube o Instagram");
+  const row = {
+    url, youtube: ytId(url),
+    title: $("#wTitle").value.trim(), artist: $("#wArtist").value.trim(),
+    role: $("#wRole .is-on")?.dataset.r || "Regia",
+    date: $("#wDate").value, credits: $("#wCredits").value.trim(), visible: $("#wVisible").checked,
+  };
+  $("#wSave").disabled = true;
+  let error = null;
+  if (DEMO) { editing ? Object.assign(editing, row) : works.unshift({ id: "w" + Date.now(), ...row }); }
+  else ({ error } = editing ? await sb.from("works").update(row).eq("id", editing.id) : await sb.from("works").insert(row));
+  $("#wSave").disabled = false;
+  if (error) return toast("Non salvato: controlla i campi");
+  toast(editing ? "Modifiche salvate ✓" : "Pubblicato sul sito ✓");
+  openWorks();
+});
+
+$("#wDel").addEventListener("click", async () => {
+  if (!editing || !confirm(`Togliere "${editing.title}" dal sito? Non si può annullare.`)) return;
+  if (!DEMO) { const { error } = await sb.from("works").delete().eq("id", editing.id); if (error) return toast("Non eliminato"); }
+  else works = works.filter((w) => w !== editing);
+  toast("Tolto dal sito"); openWorks();
+});
+
+$("#wBack").addEventListener("click", openWorks);
+$("#addWorkBtn").addEventListener("click", () => openWorkForm());
+$("#wlist").addEventListener("click", (e) => { const b = e.target.closest(".witem"); if (b) openWorkForm(works.find((w) => w.id === b.dataset.id)); });
+$("#bottombar").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  b.dataset.go === "works" ? openWorks() : openList();
+});
 
 init();

@@ -81,3 +81,25 @@ h3 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: v
 @keyframes up { from { transform: translateY(100%); } }
 .sheet::backdrop { background: rgba(0,0,0,.6); }
 .toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 24px); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 500; z-index: 10; animation: in .3s ease; }
+
+/* ── Lavori */
+.icon-btn--accent { background: var(--accent); color: #0b0b0b; font-size: 24px; }
+.wlist { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.witem { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: center; background: var(--bg-2); border: 1px solid var(--line); border-radius: 16px; padding: 10px; width: 100%; text-align: left; animation: in .35s ease both; }
+.witem img, .witem .wph { width: 96px; aspect-ratio: 16/10; object-fit: cover; border-radius: 10px; background: var(--bg-3); display: grid; place-items: center; font-size: 22px; }
+.witem b { font: 400 20px/1.1 var(--display); text-transform: uppercase; display: block; }
+.witem small { color: var(--muted); font-size: 13px; }
+.witem.is-hidden { opacity: .5; }
+.wform { display: flex; flex-direction: column; gap: 14px; }
+.wform label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.wform label > input, .wform label > textarea { color: var(--text); }
+.wcheck { flex-direction: row !important; align-items: center; gap: 10px !important; font-size: 15px !important; color: var(--text) !important; }
+.wcheck input { width: 22px; height: 22px; accent-color: var(--accent); }
+.wpreview img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 14px; }
+
+/* ── Barra in basso */
+.bottombar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + var(--safe-b)); z-index: 20; display: flex; gap: 4px; padding: 6px; background: rgba(28,28,33,.9); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.08); border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.bottombar button { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 20px; padding: 8px 26px; border-radius: 16px; color: var(--muted); }
+.bottombar span { font-size: 11px; }
+.bottombar button.is-on { background: rgba(255,255,255,.1); color: var(--text); }
+#list, #works { padding-bottom: calc(var(--safe-b) + 110px); }

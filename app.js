@@ -19,7 +19,7 @@
     if (!WORKS.some((w) => w.youtube === v.youtube)) WORKS.unshift({ ...v, credits: v.credits || [["Regia", SITE.name]] });
   }
   for (const v of feed.youtube || []) { const w = WORKS.find((x) => x.youtube === v.youtube); if (w && v.views) w.views = v.views; }
-  const totalViews = WORKS.reduce((s, w) => s + (w.views || 0), 0);
+  const totalViews = WORKS.filter((w) => !w.credit).reduce((s, w) => s + (w.views || 0), 0); // solo regia
 
   // ── Testi animati: spezza in parole/lettere
   const splitChars = (el) => {
@@ -35,7 +35,7 @@
 
   // ── Hero slideshow (i video più visti) + parallax
   const stage = $("#heroStage");
-  const heroWorks = [...WORKS].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 6);
+  const heroWorks = WORKS.filter((w) => !w.credit).sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 6);
   const slides = heroWorks.map((w) => { const img = new Image(); img.alt = ""; img.src = thumb(w.youtube); onThumbError(img); stage.appendChild(img); return img; });
   let cur = 0;
   const show = (i) => slides.forEach((s, k) => s.classList.toggle("is-on", k === i));
@@ -76,6 +76,7 @@
       <div class="card__media">
         <img loading="lazy" src="${thumb(w.youtube)}" alt="" />
         ${w.views >= 1e6 ? `<span class="card__views">${fmt(w.views)} visualizzazioni</span>` : ""}
+        ${w.credit ? `<span class="card__credit">${esc(w.credit)}</span>` : ""}
       </div>
       <div class="card__meta">
         <div class="card__title">${esc(w.title)}</div>
@@ -86,7 +87,7 @@
 
   // ── Filtri con animazione FLIP
   const years = [...new Set(WORKS.map((w) => w.year))].sort((a, b) => b - a);
-  const filters = [["Tutti", () => true], ["Oltre 1 mln", (w) => w.views >= 1e6], ...years.slice(0, 2).map((y) => [String(y), (w) => w.year === y])];
+  const filters = [["Tutti", () => true], ["Regia", (w) => !w.credit], ["Oltre 1 mln", (w) => w.views >= 1e6], ...years.slice(0, 2).map((y) => [String(y), (w) => w.year === y]), [`${years[years.length - 1]}–${years[2]}`, (w) => w.year <= years[2]]];
   $("#filters").innerHTML = filters.map(([l], i) => `<button aria-pressed="${i === 0}" data-f="${i}">${esc(l)}</button>`).join("");
   $("#filters").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;

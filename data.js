@@ -93,6 +93,54 @@ window.WORKS = [
     role: "Regista",
     credits: [["Regia", "Riccardo Santovito"]],
   },
+
+  // ── Archivio 2022–2025 (regia)
+  {
+    artist: "MV Killa", title: "Makai", year: 2023, youtube: "Hyum5PzXOtc", views: 3133544,
+    credits: [["Regia, riprese, montaggio e color", "Riccardo Santovito"]],
+  },
+  {
+    artist: "Gelo", title: "L'Ultima Notte", year: 2022, youtube: "i0zQSFwy7Rc", views: 323414,
+    credits: [["Regia (visual video)", "Riccardo Santovito"]],
+  },
+  {
+    artist: "Neves17", title: "Ieri, Oggi e Domani", year: 2023, youtube: "6Lf0nrUj_VE", views: 192067,
+    credits: [["Regia (visual video)", "Riccardo Santovito"]],
+  },
+  {
+    artist: "A-Nissa & Kilimoney", title: "Cocaina", year: 2024, youtube: "6QouqvSUd9M", views: 201740,
+    credits: [["Regia", "Riccardo Santovito"]],
+  },
+  {
+    artist: "Fishball, Armando Castillo, Exynos", title: "BBA", year: 2026, youtube: "qQdqgv0TEc0", views: 87574,
+    credits: [["Regia", "Riccardo Santovito"]],
+  },
+  {
+    artist: "Rue Diego", title: "Cugnom Psant", year: 2025, youtube: "sxnnwNKpsL8", views: 62763,
+    credits: [["Regia", "Riccardo Santovito"]],
+  },
+  {
+    artist: "Badman", title: "Shooter", year: 2023, youtube: "uL6YEj8RL2g", views: 31716,
+    credits: [["Regia e foto", "Riccardo Santovito"]],
+  },
+  {
+    artist: "DDM", title: "Giuro a me stesso", year: 2025, youtube: "8uM5JYsVvHg", views: 25658,
+    credits: [["Regia", "Riccardo Santovito"]],
+  },
+
+  // ── Altri ruoli (non contano nel totale "visualizzazioni" in alto)
+  {
+    artist: "Baby Gang", title: "Misère", year: 2025, youtube: "ozNResFeyvQ", views: 19945529, credit: "2° assistente camera",
+    credits: [["Videoclip", "Legacy Films"], ["2° assistente camera", "Riccardo Santovito"]],
+  },
+  {
+    artist: "Gelo", title: "Indelebile", year: 2023, youtube: "p0yBMgehkUk", views: 245699, credit: "Riprese",
+    credits: [["Riprese", "Riccardo Santovito"]],
+  },
+  {
+    artist: "Francesco Da Vinci", title: "Mamma Mia Remix", year: 2024, youtube: "mNsV4RZtUvw", views: 92264, credit: "Riprese",
+    credits: [["Riprese", "Riccardo Santovito"]],
+  },
 ];
 
 window.SERVICES = [

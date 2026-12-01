@@ -17,6 +17,40 @@
     return img;
   };
 
+  // ── Video YouTube muti che partono da soli (IFrame API: sappiamo quando parte davvero)
+  const ytApi = () => window.__ytP || (window.__ytP = new Promise((res) => {
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { prev?.(); res(window.YT); };
+    const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; s.onerror = () => res(null);
+    document.head.appendChild(s);
+    setTimeout(() => res(window.YT?.Player ? window.YT : null), 8000);
+  }));
+  const noCaptions = (p) => { try { p.unloadModule("captions"); p.unloadModule("cc"); } catch {} };
+  const makeVideo = (host, id, { start = 30, loop = true, onPlay, onEnd } = {}) => {
+    const v = { box: document.createElement("div"), p: null, dead: false };
+    v.box.className = "vid"; const slot = document.createElement("div"); v.box.appendChild(slot); host.appendChild(v.box);
+    ytApi().then((YT) => {
+      if (!YT?.Player || v.dead) return;
+      v.p = new YT.Player(slot, {
+        host: "https://www.youtube-nocookie.com", videoId: id,
+        playerVars: { autoplay: 1, mute: 1, controls: 0, start, playsinline: 1, rel: 0, iv_load_policy: 3, cc_load_policy: 0, cc_lang_pref: "zz", disablekb: 1, fs: 0, modestbranding: 1, ...(loop ? { loop: 1, playlist: id } : {}) },
+        events: {
+          onReady: (e) => { if (v.dead) return; noCaptions(e.target); e.target.mute(); e.target.playVideo(); },
+          onStateChange: (e) => {
+            clearTimeout(v.t);
+            // si mostra solo dopo l'icona "play" di YouTube, e sparisce subito se va in pausa
+            if (e.data === 1) { noCaptions(e.target); v.t = setTimeout(() => { if (!v.dead) v.box.classList.add("is-on"); }, 700); onPlay?.(v); }
+            if (e.data === 2 || e.data === 3) v.box.classList.remove("is-on"); // in pausa: torna la copertina (niente icona di YouTube)
+            if (e.data === 0) onEnd?.(v);
+          },
+        },
+      });
+    });
+    v.kill = () => { v.dead = true; try { v.p?.destroy(); } catch {} v.box.remove(); };
+    return v;
+  };
+  const safe = (fn) => { try { fn(); } catch {} };
+
   // ── Dati automatici (scritti ogni giorno da scripts/sync.mjs)
   let feed = { instagram: [], youtube: [], views: {}, updated: null };
   try { feed = { ...feed, ...(await fetch("data/feed.json", { cache: "no-store" }).then((r) => r.json())) }; } catch {}
@@ -72,10 +106,27 @@
   const heroStage = $("#heroStage");
   const heroWorks = WORKS.filter((w) => !w.credit && w.youtube).sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 6);
   const slides = heroWorks.map((w) => { const img = fixThumb(new Image()); img.alt = ""; img.src = thumb(w.youtube); heroStage.appendChild(img); return img; });
-  let heroCur = 0;
   const heroShow = (i) => slides.forEach((s, k) => s.classList.toggle("is-on", k === i));
   heroShow(0);
-  if (!reduced && slides.length > 1) setInterval(() => heroShow((heroCur = (heroCur + 1) % slides.length)), 5000);
+  // Showreel dal vivo: i video più visti, uno dopo l'altro, con un taglio netto
+  const heroNow = $("#heroNow");
+  const heroCaption = (w) => { heroNow.innerHTML = `<i></i><span>Ora in onda</span> ${esc(w.title)} — ${esc(w.artist)}`; };
+  let heroI = 0, heroVisible = true, heroV = null;
+  const heroVideo = { pause: () => safe(() => heroV?.p?.pauseVideo()), play: () => safe(() => heroV?.p?.playVideo()) };
+  if (heroWorks.length) heroCaption(heroWorks[0]);
+  if (!reduced && heroWorks.length) {
+    const nextClip = () => {
+      if (!heroV.p?.loadVideoById || !heroVisible || $("#player").open) return;
+      heroI = (heroI + 1) % heroWorks.length;
+      const w = heroWorks[heroI];
+      heroV.box.classList.remove("is-on");
+      heroStage.classList.add("is-cut");
+      setTimeout(() => { safe(() => heroV.p.loadVideoById({ videoId: w.youtube, startSeconds: 40 })); heroShow(heroI); heroCaption(w); heroStage.classList.remove("is-cut"); }, 380);
+    };
+    heroV = makeVideo(heroStage, heroWorks[0].youtube, { start: 40, loop: false, onEnd: () => nextClip() });
+    setInterval(nextClip, 9000);
+    new IntersectionObserver((en) => { heroVisible = en[0].isIntersecting; heroVisible ? heroVideo.play() : heroVideo.pause(); }, { threshold: .05 }).observe($(".hero"));
+  }
 
   // ── Contatore 0 → 84M+
   const countUp = () => {
@@ -107,9 +158,9 @@
   // ─────────────────────────────────────────────────────────────
   //  GALLERIA "BOBINA": uno schermo grande + pellicola di miniature
   // ─────────────────────────────────────────────────────────────
-  const reel = $("#reel"), screen = $("#reelScreen"), strip = $("#reelStrip");
-  const AUTOPLAY_MS = 7000;
-  let list = WORKS.slice(), idx = 0, layer = null, previewTimer, autoTimer, pausedUntil = 0, inView = false, hovering = false;
+  const reel = $("#reel"), screen = $("#reelScreen"), strip = $("#reelStrip"), wipe = $("#reelWipe"), soundBtn = $("#reelSound");
+  const SLIDE_MS = 10000, SLIDE_SOUND_MS = 32000;
+  let list = WORKS.slice(), idx = 0, layer = null, autoTimer, pausedUntil = 0, inView = false, hovering = false, soundOn = false;
 
   const renderStrip = () => {
     strip.innerHTML = list.map((w, i) => `
@@ -122,57 +173,81 @@
   };
 
   const credLabel = (w) => w.credit || (w.credits?.[0]?.[0] === "Co-regia" ? "Co-regia" : "Regia");
+  const setSound = (on) => { soundOn = on; soundBtn.setAttribute("aria-pressed", on); reel.classList.toggle("has-sound", on); };
+  // se il browser blocca l'audio, il video non si ferma: riparte muto e il pulsante torna su "off"
+  const guard = (v) => setTimeout(() => safe(() => {
+    if (!v || v.dead || !v.p?.getPlayerState || !inView || $("#player").open) return;
+    const st = v.p.getPlayerState();
+    if (st === 1 || st === 3) return;
+    if (!v.p.isMuted()) setSound(false);
+    v.p.mute(); v.p.playVideo();
+  }), 900);
+  const applySound = (v) => safe(() => { if (!v?.p?.mute) return; if (soundOn) { v.p.unMute(); v.p.setVolume(80); guard(v); } else v.p.mute(); });
+  const resume = (v) => { safe(() => v.p?.playVideo()); guard(v); };
+  const startVideo = (lay) => {
+    const w = lay?._w;
+    if (!w?.youtube || reduced || lay._v || !inView || $("#player").open) return;
+    lay._v = makeVideo(lay, w.youtube, { start: 30, onPlay: (v) => { applySound(v); lay.classList.add("is-live"); } });
+  };
+  const chars = (t) => { let i = 0; return esc(t).split(/\s+/).map((wd) => `<span class="w">${[...wd].map((c) => `<span class="ch" style="--i:${i++}">${c}</span>`).join("")}</span>`).join(" "); };
+
   const show = (i, dir = 1) => {
     if (!list.length) return;
     idx = (i + list.length) % list.length;
     const w = list[idx];
-    // nuovo fotogramma con dissolvenza + leggero movimento
+    // nuovo fotogramma: entra a tendina, con una lama di luce arancione sul bordo
     const next = document.createElement("div");
-    next.className = "reel__layer";
+    next.className = "reel__layer"; next._w = w;
     next.style.setProperty("--dir", dir);
     next.innerHTML = poster(w) ? `<img src="${esc(poster(w))}" alt="" />` : `<span class="reel__ph">${esc(w.title)}</span>`;
     const img = $("img", next); if (img) fixThumb(img);
+    const first = !layer;
+    if (layer) {
+      const old = layer; old.style.zIndex = -1; old.classList.add("is-leave");
+      setTimeout(() => { old._v?.kill(); old.remove(); }, 1000);
+      next.classList.add(dir < 0 ? "is-enter-rev" : "is-enter");
+      wipe.classList.remove("go", "rev"); void wipe.offsetWidth; wipe.classList.add("go"); if (dir < 0) wipe.classList.add("rev");
+    }
     screen.prepend(next);
-    requestAnimationFrame(() => requestAnimationFrame(() => next.classList.add("is-in")));
-    if (layer) { const old = layer; old.classList.add("is-out"); old.style.setProperty("--dir", dir); setTimeout(() => old.remove(), 1100); }
     layer = next;
-    // testi
+    setTimeout(() => { if (layer === next) startVideo(next); }, first ? 0 : 250);
+    // testi: il titolo sale lettera per lettera, il numero gigante cambia
     const info = $("#reelInfo");
     info.classList.remove("is-swap"); void info.offsetWidth; info.classList.add("is-swap");
     $("#reelMeta").textContent = `${credLabel(w)} · ${w.year}${w.ig ? " · Instagram" : ""}`;
-    $("#reelTitle").textContent = w.title;
+    $("#reelTitle").innerHTML = chars(w.title);
     $("#reelArtist").textContent = w.artist;
     $("#reelViews").textContent = w.views >= 1e5 ? `${fmt(w.views)} visualizzazioni` : "";
     $("#reelCount").innerHTML = `<b>${pad2(idx + 1)}</b> / ${pad2(list.length)}`;
+    const num = $("#reelNum"); num.textContent = pad2(idx + 1); num.classList.remove("is-swap"); void num.offsetWidth; num.classList.add("is-swap");
+    soundBtn.hidden = !w.youtube || reduced;
     // pellicola
     $$(".frame", strip).forEach((f, k) => f.classList.toggle("is-on", k === idx));
     const f = $(`.frame[data-i="${idx}"]`, strip);
     if (f) strip.scrollTo({ left: f.offsetLeft - strip.clientWidth / 2 + f.clientWidth / 2, behavior: reduced ? "auto" : "smooth" });
-    // anteprima video muta (computer)
-    clearTimeout(previewTimer);
-    if (w.youtube && finePointer && !reduced) {
-      previewTimer = setTimeout(() => {
-        if (layer !== next) return;
-        const fr = document.createElement("iframe");
-        fr.className = "reel__video"; fr.tabIndex = -1; fr.title = ""; fr.allow = "autoplay; encrypted-media";
-        fr.src = `https://www.youtube-nocookie.com/embed/${w.youtube}?autoplay=1&mute=1&controls=0&start=30&playsinline=1&loop=1&playlist=${w.youtube}&modestbranding=1&iv_load_policy=3&disablekb=1`;
-        fr.onload = () => setTimeout(() => fr.classList.add("is-on"), 900);
-        next.appendChild(fr);
-      }, 1100);
-    }
     restartProgress();
   };
 
+  // audio: un tocco e il video in onda si sente (restano accesi anche i successivi)
+  soundBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setSound(!soundOn);
+    if (soundOn) startVideo(layer);
+    applySound(layer?._v);
+    restartProgress();
+  });
+
   // avanzamento automatico con barra di progresso
   const bar = $("#reelProgress");
-  const canAuto = () => !reduced && inView && !hovering && Date.now() > pausedUntil && !document.hidden;
+  const canAuto = () => !reduced && inView && !hovering && Date.now() > pausedUntil && !document.hidden && !$("#player").open;
   const restartProgress = () => {
     clearTimeout(autoTimer);
     bar.classList.remove("is-run"); void bar.offsetWidth;
     if (!canAuto()) { reel.classList.add("is-paused"); autoTimer = setTimeout(restartProgress, 1000); return; }
     reel.classList.remove("is-paused");
-    bar.style.setProperty("--dur", AUTOPLAY_MS + "ms"); bar.classList.add("is-run");
-    autoTimer = setTimeout(() => show(idx + 1, 1), AUTOPLAY_MS);
+    const ms = soundOn ? SLIDE_SOUND_MS : SLIDE_MS;
+    bar.style.setProperty("--dur", ms + "ms"); bar.classList.add("is-run");
+    autoTimer = setTimeout(() => show(idx + 1, 1), ms);
   };
   const userMoved = () => { pausedUntil = Date.now() + 12000; };
 
@@ -197,7 +272,12 @@
   });
   screen.addEventListener("mouseenter", () => { hovering = true; });
   screen.addEventListener("mouseleave", () => { hovering = false; });
-  new IntersectionObserver((en) => { inView = en[0].isIntersecting; }, { threshold: .35 }).observe(reel);
+  new IntersectionObserver((en) => {
+    inView = en[0].isIntersecting;
+    if (!layer) return;
+    if (inView) { if (layer._v) resume(layer._v); else startVideo(layer); }
+    else safe(() => layer._v?.p?.pauseVideo());
+  }, { threshold: .25 }).observe(reel);
 
   // filtri
   const years = [...new Set(WORKS.map((w) => w.year))].sort((a, b) => b - a);
@@ -228,13 +308,19 @@
   const player = $("#player"), frame = $("#playerFrame"), pinfo = $("#playerInfo");
   const open = (html, infoHtml, vertical) => { frame.classList.toggle("is-vertical", !!vertical); frame.innerHTML = html; pinfo.innerHTML = infoHtml; player.showModal(); };
   const close = () => { frame.innerHTML = ""; player.close(); };
-  player.addEventListener("close", () => { if (!player.open) frame.innerHTML = ""; });
+  player.addEventListener("close", () => {
+    if (player.open) return;
+    frame.innerHTML = "";
+    if (heroVisible) heroVideo.play();
+    if (inView && layer) { if (layer._v) resume(layer._v); else startVideo(layer); }
+    restartProgress();
+  });
   $("#playerClose").addEventListener("click", close);
   player.addEventListener("click", (e) => { if (e.target === player) close(); });
   function openWork(w) {
     if (!w) return;
     userMoved();
-    $$(".reel__video", screen).forEach((v) => v.remove());
+    safe(() => layer?._v?.p?.pauseVideo()); heroVideo.pause();
     if (w.ig) {
       const embed = w.ig.replace(/\/?(\?.*)?$/, "/") + "embed";
       return open(`<iframe src="${esc(embed)}" title="${esc(w.title)}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`,

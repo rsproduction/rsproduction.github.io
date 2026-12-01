@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=17" />
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -41,6 +41,7 @@
         <p class="hero__tag fade">Casa di produzione · Milano — Napoli<br />Regia di <b>Riccardo Santovito</b></p>
         <p class="hero__stat fade"><strong id="statViews">0M+</strong> visualizzazioni su YouTube</p>
       </div>
+      <p class="hero__now fade" id="heroNow" aria-live="off"></p>
       <a href="#work" class="hero__scroll fade" aria-label="Scorri ai lavori"><span></span></a>
     </section>
 
@@ -53,7 +54,10 @@
       </div>
       <div class="reel" id="reel">
         <div class="reel__screen" id="reelScreen" role="button" tabindex="0" aria-label="Guarda il lavoro">
+          <div class="reel__wipe" id="reelWipe" aria-hidden="true"></div>
+          <span class="reel__num" id="reelNum" aria-hidden="true"></span>
           <div class="reel__shade" aria-hidden="true"></div>
+          <button class="reel__sound" id="reelSound" type="button" aria-pressed="false"><span class="eq"><i></i><i></i><i></i></span><b>Audio</b></button>
           <div class="reel__info" id="reelInfo">
             <p class="reel__meta" id="reelMeta"></p>
             <h3 class="reel__title" id="reelTitle"></h3>
@@ -114,8 +118,8 @@
     <div class="player__info" id="playerInfo"></div>
   </dialog>
 
-  <script src="data.js?v=16"></script>
-  <script src="app.js?v=16"></script>
-  <script src="chat.js?v=16"></script>
+  <script src="data.js?v=17"></script>
+  <script src="app.js?v=17"></script>
+  <script src="chat.js?v=17"></script>
 </body>
 </html>

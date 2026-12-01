@@ -52,3 +52,11 @@ GitHub → Actions → "Sync e pubblicazione" → **Run workflow**. Dopo 1–2 m
 
 ### 5. Dominio (opzionale)
 Per `riccardosantovito.com` o simili: compra il dominio (~10–15 €/anno), poi Settings → Pages → Custom domain.
+
+## Chat "Raccontami il tuo progetto"
+
+File: `chat.js`. Le domande sono nell'array `STEPS` in cima al file: puoi cambiare testi, opzioni e ordine.
+
+- **Invio:** il brief arriva a `SITE.formEmail` (in `data.js`) tramite FormSubmit, gratis. Alla **prima richiesta** FormSubmit ti manda una mail "Activate Form": clicca il link, altrimenti le richieste non arrivano (nel frattempo il cliente vede il pulsante "Apri email" con il brief già compilato).
+- **Rispondere al cliente:** nella mail ricevuta premi "Rispondi": l'indirizzo del cliente è già impostato.
+- **Caricamento file (facoltativo, gratis):** crea un account su cloudinary.com → Settings → Upload → Add upload preset → Signing mode **Unsigned**. Poi in `data.js` imposta `upload: { cloudName: "il-tuo-cloud-name", preset: "nome-preset" }`. Senza questo, il cliente può comunque incollare un link (WeTransfer, Drive…).

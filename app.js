@@ -4,7 +4,7 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const thumb = (id, q = "maxresdefault") => `https://i.ytimg.com/vi/${id}/${q}.jpg`;
-  const fmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + "M" : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n);
+  const fmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "").replace(".", ",") + " mln" : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const finePointer = matchMedia("(pointer: fine)").matches;
   const onThumbError = (img) => img.addEventListener("error", () => { if (img.src.includes("maxresdefault")) img.src = img.src.replace("maxresdefault", "hqdefault"); }, { once: true });
@@ -16,7 +16,7 @@
   // Lavori = data.js + video nuovi dalla playlist YouTube non ancora presenti
   const WORKS = [...window.WORKS];
   for (const v of feed.youtube || []) {
-    if (!WORKS.some((w) => w.youtube === v.youtube)) WORKS.unshift({ ...v, credits: v.credits || [["Directed by", SITE.name]] });
+    if (!WORKS.some((w) => w.youtube === v.youtube)) WORKS.unshift({ ...v, credits: v.credits || [["Regia", SITE.name]] });
   }
   for (const v of feed.youtube || []) { const w = WORKS.find((x) => x.youtube === v.youtube); if (w && v.views) w.views = v.views; }
   const totalViews = WORKS.reduce((s, w) => s + (w.views || 0), 0);
@@ -75,7 +75,7 @@
     <button class="card reveal" data-i="${i}" aria-label="Guarda ${esc(w.artist)} — ${esc(w.title)}">
       <div class="card__media">
         <img loading="lazy" src="${thumb(w.youtube)}" alt="" />
-        ${w.views >= 1e6 ? `<span class="card__views">${fmt(w.views)} views</span>` : ""}
+        ${w.views >= 1e6 ? `<span class="card__views">${fmt(w.views)} visualizzazioni</span>` : ""}
       </div>
       <div class="card__meta">
         <div class="card__title">${esc(w.title)}</div>
@@ -86,7 +86,7 @@
 
   // ── Filtri con animazione FLIP
   const years = [...new Set(WORKS.map((w) => w.year))].sort((a, b) => b - a);
-  const filters = [["Tutti", () => true], ["1M+ views", (w) => w.views >= 1e6], ...years.slice(0, 2).map((y) => [String(y), (w) => w.year === y])];
+  const filters = [["Tutti", () => true], ["Oltre 1 mln", (w) => w.views >= 1e6], ...years.slice(0, 2).map((y) => [String(y), (w) => w.year === y])];
   $("#filters").innerHTML = filters.map(([l], i) => `<button aria-pressed="${i === 0}" data-f="${i}">${esc(l)}</button>`).join("");
   $("#filters").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -146,8 +146,6 @@
 
   // ── Servizi, contatti
   $("#services").innerHTML = SERVICES.map(([t, d]) => `<li class="reveal"><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join("");
-  $("#mailBtn").href = `mailto:${SITE.email}?subject=${encodeURIComponent("Nuovo progetto")}&body=${encodeURIComponent("Ciao Riccardo,\n\nArtista / brand:\nProgetto:\nUscita prevista:\nBudget:\n")}`;
-  $("#igBtn").href = SITE.instagram;
   $("#year").textContent = new Date().getFullYear();
 
   // ── Player
@@ -162,7 +160,7 @@
     const w = WORKS[+c.dataset.i];
     $(".card__preview", c)?.remove();
     open(`<iframe src="https://www.youtube-nocookie.com/embed/${w.youtube}?autoplay=1&rel=0&modestbranding=1" title="${esc(w.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`,
-      `<div><h3>${esc(w.title)}</h3><p>${esc(w.artist)} · ${w.year}${w.views >= 1e5 ? " · " + fmt(w.views) + " views" : ""}</p></div>
+      `<div><h3>${esc(w.title)}</h3><p>${esc(w.artist)} · ${w.year}${w.views >= 1e5 ? " · " + fmt(w.views) + " visualizzazioni" : ""}</p></div>
        <dl class="player__credits">${(w.credits || []).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`);
   });
 
@@ -178,7 +176,7 @@
       const big = e.target.closest(".card, .post"), link = e.target.closest("a, button");
       cur.classList.toggle("is-big", !!big);
       cur.classList.toggle("is-link", !big && !!link);
-      label.textContent = big ? (big.dataset.cursor || "Play") : "";
+      label.textContent = big ? (big.dataset.cursor || "Guarda") : "";
     });
     $$(".magnetic").forEach((m) => {
       m.addEventListener("mousemove", (e) => { const r = m.getBoundingClientRect(); m.style.transform = `translate(${(e.clientX - r.left - r.width / 2) * .3}px, ${(e.clientY - r.top - r.height / 2) * .4}px)`; });

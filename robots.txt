@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /inbox/
+Disallow: /supabase/
+Disallow: /scripts/
+
+Sitemap: https://rsproduction.it/sitemap.xml

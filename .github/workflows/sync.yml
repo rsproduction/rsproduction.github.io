@@ -37,13 +37,17 @@ jobs:
           YT_PLAYLIST_ID: ${{ vars.YT_PLAYLIST_ID }}
         run: node scripts/sync.mjs
 
+      - name: SEO (dati per Google, sitemap)
+        continue-on-error: true
+        run: node scripts/seo.mjs
+
       - name: Salva i dati aggiornati
         if: github.event_name != 'push'
         continue-on-error: true   # se il salvataggio fallisce, il sito viene comunque ripubblicato con i dati nuovi
         run: |
           git config user.name "rs-sync-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data assets/ig
+          git add data assets/ig index.html sitemap.xml robots.txt
           if ! git diff --cached --quiet; then
             git commit -m "Sync giornaliero $(date +%F)"
             for i in 1 2 3; do git pull --rebase --autostash origin main && git push && break; sleep 5; done

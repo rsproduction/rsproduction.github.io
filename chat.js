@@ -169,7 +169,8 @@
     fields.forEach(([k, ph, type, req]) => { const i = el("input", "chat__input"); i.name = k; i.type = type; i.placeholder = ph; i.required = req; i.autocomplete = { name: "name", email: "email", phone: "tel" }[k] || "off"; inputs[k] = i; f.appendChild(i); });
     const hp = el("input"); hp.name = "_honey"; hp.tabIndex = -1; hp.autocomplete = "off"; hp.className = "hp"; f.appendChild(hp); // anti-spam
     const send = el("button", "chat__send", "Continua"); send.type = "submit"; f.appendChild(send);
-    const note = el("p", "chat__note", "Userò questi dati solo per risponderti su questo progetto.");
+    const note = el("p", "chat__note", "Userò questi dati solo per risponderti su questo progetto. ");
+    const pl = el("a", "", "Privacy"); pl.href = "/privacy"; pl.target = "_blank"; note.appendChild(pl);
     f.appendChild(note);
     f.onsubmit = (e) => {
       e.preventDefault();

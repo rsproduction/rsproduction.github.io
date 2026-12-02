@@ -4,7 +4,7 @@ const $ = (s) => document.querySelector(s);
 const show = (id) => {
   document.querySelectorAll(".screen").forEach((s) => (s.hidden = s.id !== id));
   const bar = document.getElementById("bottombar");
-  bar.hidden = !["list", "works", "stats"].includes(id);
+  bar.hidden = !["list", "works", "stats", "team"].includes(id);
   bar.querySelectorAll("button").forEach((b) => b.classList.toggle("is-on", b.dataset.go === id));
 };
 const toast = (t) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); };
@@ -36,7 +36,7 @@ const demoData = () => [
 
 async function init() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-  if (DEMO) { user = { email: "demo" }; briefs = demoData(); return openList(); }
+  if (DEMO) { user = { email: "demo" }; briefs = demoData(); apps = demoApps(); teamBadge(); return openList(); }
   localStorage.setItem("rs_notrack", "1"); // su questo dispositivo le tue visite al sito non si contano
   if (!CONFIG.supabaseUrl || !CONFIG.supabaseAnonKey) return show("setup");
   const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
@@ -45,6 +45,7 @@ async function init() {
   user = data.session?.user || null;
   if (!user) { show("login"); $("#loginEmail").value = CONFIG.ownerEmail; return; }
   await load();
+  await loadApps();
   subscribe();
   openList();
 }
@@ -62,7 +63,11 @@ function subscribe() {
     await load(); render();
     if (current) { const b = briefs.find((x) => x.id === current.id); if (b) current = b; }
   }).subscribe();
-  document.addEventListener("visibilitychange", async () => { if (!document.hidden) { await load(); render(); } });
+  sb.channel("applications").on("postgres_changes", { event: "*", schema: "public", table: "applications" }, async (p) => {
+    if (p.eventType === "INSERT") toast(`Nuova candidatura: ${p.new.first_name} ${p.new.last_name}`);
+    await loadApps(); if (!$("#team").hidden) renderTeam();
+  }).subscribe();
+  document.addEventListener("visibilitychange", async () => { if (!document.hidden) { await load(); render(); await loadApps(); } });
 }
 
 // ── Login
@@ -94,7 +99,8 @@ function render() {
 
 function openList() {
   current = null; show("list"); render(); notifUi();
-  const id = location.hash.slice(1); if (id) openDetail(id);
+  const id = location.hash.slice(1);
+  if (id.startsWith("c-")) openApp(id.slice(2)); else if (id) openDetail(id);
 }
 
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; filter = b.dataset.k; render(); });
@@ -294,7 +300,7 @@ $("#addWorkBtn").addEventListener("click", () => openWorkForm());
 $("#wlist").addEventListener("click", (e) => { const b = e.target.closest(".witem"); if (b) openWorkForm(works.find((w) => w.id === b.dataset.id)); });
 $("#bottombar").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
-  ({ works: openWorks, stats: openStats })[b.dataset.go]?.() ?? openList();
+  ({ works: openWorks, stats: openStats, team: openTeam })[b.dataset.go]?.() ?? openList();
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -453,6 +459,97 @@ $("#sPeriod").addEventListener("click", async (e) => {
   period = b.dataset.p;
   $("#sPeriod").querySelectorAll("button").forEach((x) => x.classList.toggle("is-on", x === b));
   await loadStats(); renderStats();
+});
+
+// ─────────────────────────────────────────────────────────────
+//  CANDIDATURE "LAVORA CON NOI"
+// ─────────────────────────────────────────────────────────────
+let apps = [], tFilter = "attive", tRole = "", curApp = null, tNoteTimer = null;
+const A_STATUSES = [["nuova", "Nuova"], ["contattato", "Contattato"], ["colloquio", "Colloquio / prova"], ["team", "Nel team"], ["scartata", "Scartata"]];
+const aLabel = (s) => (A_STATUSES.find(([k]) => k === s) || [, s])[1];
+const T_TABS = [["attive", "Da gestire", (a) => ["nuova", "contattato", "colloquio"].includes(a.status)], ["nuova", "Nuove", (a) => a.status === "nuova"], ["team", "Nel team", (a) => a.status === "team"], ["scartata", "Scartate", (a) => a.status === "scartata"], ["tutte", "Tutte", () => true]];
+const fullName = (a) => `${a.first_name} ${a.last_name}`;
+const waNum = (p) => (p ? p.replace(/[^\d+]/g, "").replace(/^00/, "+").replace(/^(?!\+)/, "+39").replace("+", "") : "");
+
+const demoApps = () => [
+  { id: "a1", created_at: new Date(Date.now() - 25 * 6e4).toISOString(), status: "nuova", notes: "", first_name: "Luca", last_name: "Esposito", instagram: "@luca.vfx", email: "luca@example.com", phone: "+39 333 0000000", city: "Napoli", roles: ["VFX artist", "3D artist"], experience: "3–5 anni", availability: ["Napoli", "Trasferte in Italia"], portfolio: "https://vimeo.com/esempio", message: "Lavoro in Blender e After Effects, ho fatto VFX per videoclip rap." },
+  { id: "a2", created_at: new Date(Date.now() - 30 * 36e5).toISOString(), status: "contattato", notes: "Sentito il 2/12, disponibile da gennaio.", first_name: "Sara", last_name: "Romano", instagram: "@sara.dop", email: "sara@example.com", phone: "", city: "Milano", roles: ["Operatore camera", "Assistente camera"], experience: "1–3 anni", availability: ["Milano"], portfolio: null, message: null },
+];
+
+async function loadApps() {
+  if (DEMO) return;
+  const { data, error } = await sb.from("applications").select("*").order("created_at", { ascending: false }).limit(1000);
+  if (!error) apps = data;
+  teamBadge();
+}
+function teamBadge() { const n = apps.filter((a) => a.status === "nuova").length; const el = $("#teamBadge"); el.textContent = n; el.hidden = !n; }
+
+function renderTeam() {
+  const nNew = apps.filter((a) => a.status === "nuova").length;
+  $("#tCount").textContent = nNew ? `${nNew} ${nNew === 1 ? "nuova candidatura" : "nuove candidature"}` : `${apps.length} candidature in totale`;
+  $("#tTabs").innerHTML = T_TABS.map(([k, l, f]) => { const n = apps.filter(f).length; return `<button class="${k === tFilter ? "is-on" : ""}" data-k="${k}">${l}${n ? `<b>${n}</b>` : ""}</button>`; }).join("");
+  const base = apps.filter(T_TABS.find(([k]) => k === tFilter)[2]);
+  const roles = [...new Set(base.flatMap((a) => a.roles || []))].sort();
+  if (tRole && !roles.includes(tRole)) tRole = "";
+  $("#tRoles").innerHTML = roles.length > 1 ? [`<button class="${!tRole ? "is-on" : ""}" data-r="">Tutti i ruoli</button>`, ...roles.map((r) => `<button class="${r === tRole ? "is-on" : ""}" data-r="${esc(r)}">${esc(r)}</button>`)].join("") : "";
+  const list = base.filter((a) => !tRole || (a.roles || []).includes(tRole));
+  $("#tCards").innerHTML = list.map((a) => `
+    <li><button class="card ${a.status === "nuova" ? "is-new" : ""}" data-id="${a.id}">
+      <div class="card__row"><span class="card__who">${esc(fullName(a))}</span><span class="pill pill--${a.status}">${aLabel(a.status)}</span></div>
+      <div class="card__roles">${(a.roles || []).map((r) => `<span>${esc(r)}</span>`).join("")}</div>
+      <div class="card__meta">${esc(a.city)}${a.experience ? " · " + esc(a.experience) : ""} · ${when(a.created_at)}</div>
+    </button></li>`).join("");
+  $("#tEmpty").hidden = list.length > 0;
+  teamBadge();
+}
+async function openTeam() { show("team"); window.scrollTo(0, 0); await loadApps(); renderTeam(); }
+$("#tTabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; tFilter = b.dataset.k; renderTeam(); });
+$("#tRoles").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; tRole = b.dataset.r; renderTeam(); });
+$("#tCards").addEventListener("click", (e) => { const c = e.target.closest(".card"); if (c) openApp(c.dataset.id); });
+
+function openApp(id) {
+  const a = apps.find((x) => x.id === id); if (!a) return openTeam();
+  curApp = a; history.replaceState(null, "", "#c-" + id);
+  show("teamDetail"); window.scrollTo(0, 0);
+  $("#tDate").textContent = new Date(a.created_at).toLocaleString("it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  $("#tRolesTxt").textContent = (a.roles || []).join(" · ");
+  $("#tName").textContent = fullName(a);
+  $("#tWhere").textContent = [a.city, a.email, a.phone, a.instagram].filter(Boolean).join(" · ");
+  const msg = encodeURIComponent(`Ciao ${a.first_name}, sono Riccardo di RSPRODUCTION. Ho visto la tua candidatura come ${(a.roles || [])[0] || "creativo"}, `);
+  const wa = waNum(a.phone);
+  $("#tActions").innerHTML = [
+    wa && `<a class="is-main" href="https://wa.me/${wa}?text=${msg}"><span>💬</span>WhatsApp</a>`,
+    a.phone && `<a href="tel:${esc(a.phone.replace(/\s/g, ""))}"><span>📞</span>Chiama</a>`,
+    `<a href="mailto:${esc(a.email)}?subject=${encodeURIComponent("RSPRODUCTION · la tua candidatura")}&body=${msg}"><span>✉️</span>Email</a>`,
+    a.instagram && `<a href="https://instagram.com/${esc(a.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener"><span>📷</span>Instagram</a>`,
+    a.portfolio && `<a href="${esc(a.portfolio)}" target="_blank" rel="noopener"><span>🎬</span>Showreel</a>`,
+  ].filter(Boolean).join("");
+  $("#tStatus").innerHTML = A_STATUSES.map(([k, l]) => `<button data-s="${k}" class="${k === a.status ? "is-on" : ""}">${l}</button>`).join("");
+  const rows = [["Ruoli", (a.roles || []).join(", ")], ["Città", a.city], ["Esperienza", a.experience], ["Disponibile per", (a.availability || []).join(", ")], ["Showreel / portfolio", a.portfolio], ["Email", a.email], ["Telefono", a.phone], ["Instagram", a.instagram], ["Su di sé", a.message]].filter(([, v]) => v);
+  $("#tAnswers").innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${linkify(v)}</dd></div>`).join("");
+  $("#tNotes").value = a.notes || "";
+  $("#tSaved").textContent = "";
+}
+async function updateApp(fields) {
+  Object.assign(curApp, fields);
+  if (DEMO) return true;
+  const { error } = await sb.from("applications").update(fields).eq("id", curApp.id);
+  if (error) { toast("Non salvato, riprova"); return false; }
+  return true;
+}
+$("#tStatus").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b || !curApp) return;
+  if (await updateApp({ status: b.dataset.s })) { $("#tStatus").querySelectorAll("button").forEach((x) => x.classList.toggle("is-on", x === b)); toast(aLabel(b.dataset.s)); teamBadge(); }
+});
+$("#tNotes").addEventListener("input", () => {
+  $("#tSaved").textContent = "…"; clearTimeout(tNoteTimer);
+  tNoteTimer = setTimeout(async () => { if (await updateApp({ notes: $("#tNotes").value })) $("#tSaved").textContent = "salvato"; }, 700);
+});
+$("#tBack").addEventListener("click", () => { history.replaceState(null, "", location.pathname + location.search); openTeam(); });
+$("#tDel").addEventListener("click", async () => {
+  if (!curApp || !confirm(`Eliminare la candidatura di ${fullName(curApp)}? Non si può annullare.`)) return;
+  if (!DEMO) { const { error } = await sb.from("applications").delete().eq("id", curApp.id); if (error) return toast("Non eliminata"); }
+  apps = apps.filter((a) => a !== curApp); toast("Eliminata"); $("#tBack").click();
 });
 
 init();

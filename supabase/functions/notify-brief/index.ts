@@ -20,16 +20,26 @@ Deno.serve(async (req) => {
   const id = payload?.record?.id;
   if (payload?.type !== "INSERT" || !id) return new Response("ignored");
 
-  // rilegge il brief dal database: ignora chiamate con dati inventati
-  const { data: b } = await sb.from("briefs").select("id, type, who, contact_name, budget").eq("id", id).single();
-  if (!b) return new Response("not found", { status: 404 });
-
+  // rilegge la riga dal database: ignora chiamate con dati inventati
+  let message: string;
+  if (payload?.table === "applications") {
+    const { data: a } = await sb.from("applications").select("id, first_name, last_name, city, roles").eq("id", id).single();
+    if (!a) return new Response("not found", { status: 404 });
+    message = JSON.stringify({
+      title: `Nuova candidatura · ${(a.roles || []).slice(0, 2).join(", ")}`,
+      body: `${a.first_name} ${a.last_name} — ${a.city}`,
+      url: `./#c-${a.id}`,
+    });
+  } else {
+    const { data: b } = await sb.from("briefs").select("id, type, who, contact_name, budget").eq("id", id).single();
+    if (!b) return new Response("not found", { status: 404 });
+    message = JSON.stringify({
+      title: `Nuovo brief · ${b.type}`,
+      body: `${b.who} — ${b.contact_name}${b.budget ? ` · ${b.budget}` : ""}`,
+      url: `./#${b.id}`,
+    });
+  }
   const { data: subs } = await sb.from("push_subs").select("*");
-  const message = JSON.stringify({
-    title: `Nuovo brief · ${b.type}`,
-    body: `${b.who} — ${b.contact_name}${b.budget ? ` · ${b.budget}` : ""}`,
-    url: `./#${b.id}`,
-  });
 
   let sent = 0;
   await Promise.all((subs ?? []).map(async (s) => {

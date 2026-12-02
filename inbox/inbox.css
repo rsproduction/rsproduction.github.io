@@ -99,7 +99,7 @@ h3 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: v
 
 /* ── Barra in basso */
 .bottombar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + var(--safe-b)); z-index: 20; display: flex; gap: 4px; padding: 6px; background: rgba(28,28,33,.9); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.08); border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
-.bottombar button { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 20px; padding: 8px 26px; border-radius: 16px; color: var(--muted); }
+.bottombar button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 20px; padding: 8px 18px; border-radius: 16px; color: var(--muted); }
 .bottombar span { font-size: 11px; }
 .bottombar button.is-on { background: rgba(255,255,255,.1); color: var(--text); }
 #list, #works { padding-bottom: calc(var(--safe-b) + 110px); }
@@ -152,3 +152,15 @@ h3 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: v
 .funnel li i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,90,31,.16); border-right: 2px solid var(--accent); }
 .funnel li span, .funnel li b { position: relative; }
 .funnel li b small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+
+/* ── Candidature */
+.bb-badge { position: absolute; top: 4px; right: 10px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #0b0b0b; font: 600 11px/18px var(--sans); font-style: normal; }
+.tabs--roles { margin-top: -6px; }
+.tabs--roles button { font-size: 13px; padding: 6px 12px; }
+.card__roles { display: flex; flex-wrap: wrap; gap: 5px; }
+.card__roles span { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--bg-3); color: #cfcdc8; }
+.pill--nuova { background: var(--accent); color: #0b0b0b; font-weight: 600; }
+.pill--contattato { background: #2a2350; color: #b9a7ff; }
+.pill--colloquio { background: #3a2f12; color: #ffd27a; }
+.pill--team { background: #163a26; color: #8ff0b6; }
+.pill--scartata { background: var(--bg-3); color: var(--muted); }

@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="inbox.css?v=6" />
+  <link rel="stylesheet" href="inbox.css?v=7" />
 </head>
 <body>
   <!-- LOGIN -->
@@ -167,10 +167,45 @@
     <p class="muted small">Visite anonime: nessun cookie, nessun IP salvato, nessun dato della chat. Le tue visite non contano.</p>
   </section>
 
+  <!-- CANDIDATURE "LAVORA CON NOI" -->
+  <section class="screen" id="team" hidden>
+    <header class="top">
+      <div>
+        <h1>Candidature</h1>
+        <p class="muted" id="tCount"></p>
+      </div>
+    </header>
+    <nav class="tabs" id="tTabs"></nav>
+    <nav class="tabs tabs--roles" id="tRoles"></nav>
+    <ul class="cards" id="tCards"></ul>
+    <p class="empty muted" id="tEmpty" hidden>Nessuna candidatura qui.<br />Arrivano dalla sezione "Lavora con noi" del sito.</p>
+  </section>
+
+  <section class="screen" id="teamDetail" hidden>
+    <header class="top top--detail">
+      <button class="icon-btn" id="tBack" aria-label="Indietro">‹</button>
+      <span class="muted" id="tDate"></span>
+      <button class="icon-btn icon-btn--danger" id="tDel" aria-label="Elimina">🗑</button>
+    </header>
+    <div class="detail">
+      <p class="tag" id="tRolesTxt"></p>
+      <h2 id="tName"></h2>
+      <p class="contact" id="tWhere"></p>
+      <div class="actions" id="tActions"></div>
+      <h3>Stato</h3>
+      <div class="status" id="tStatus"></div>
+      <h3>Candidatura</h3>
+      <dl class="answers" id="tAnswers"></dl>
+      <h3>Note <span class="muted saved" id="tSaved"></span></h3>
+      <textarea id="tNotes" rows="5" placeholder="Com'è andata la chiamata, tariffa, attrezzatura, su quali set chiamarlo…"></textarea>
+    </div>
+  </section>
+
   <!-- BARRA IN BASSO -->
   <nav class="bottombar" id="bottombar" hidden>
     <button data-go="list" class="is-on">📥<span>Brief</span></button>
     <button data-go="works">🎬<span>Lavori</span></button>
+    <button data-go="team">🙋<span>Team</span><i class="bb-badge" id="teamBadge" hidden></i></button>
     <button data-go="stats">📈<span>Visite</span></button>
   </nav>
 
@@ -184,6 +219,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="inbox.js?v=6"></script>
+  <script type="module" src="inbox.js?v=7"></script>
 </body>
 </html>

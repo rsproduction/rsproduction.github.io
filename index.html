@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -29,6 +29,7 @@
     <nav class="nav__links">
       <a href="#work">Lavori</a>
       <a href="#about">Chi siamo</a>
+      <a href="#join">Lavora con noi</a>
       <a href="#contact" class="nav__cta magnetic">Contattami</a>
     </nav>
   </header>
@@ -99,6 +100,54 @@
         <div class="chat__controls" id="chatControls"></div>
       </div>
     </section>
+
+    <section class="section join" id="join">
+      <div class="join__intro">
+        <h2 class="join__title split">Lavora con noi</h2>
+        <p class="lead reveal">Registi, operatori, VFX, 3D, sceneggiatori, runner: cerchiamo creativi per i prossimi set. Lasciaci i tuoi contatti e ti chiamiamo quando c'è il progetto giusto.</p>
+        <ul class="join__list reveal">
+          <li>Set di videoclip, fashion film e pubblicità</li>
+          <li>Milano, Napoli e trasferte</li>
+          <li>Anche alle prime esperienze, se hai voglia</li>
+        </ul>
+      </div>
+
+      <div class="join__card reveal">
+        <form id="joinForm" novalidate>
+          <div class="jrow">
+            <label class="jfield">Nome<input name="first_name" autocomplete="given-name" maxlength="60" required /></label>
+            <label class="jfield">Cognome<input name="last_name" autocomplete="family-name" maxlength="60" required /></label>
+          </div>
+          <div class="jfield">
+            <span class="jlabel">Di cosa ti occupi <small>(anche più di uno)</small></span>
+            <div class="jchips" id="jRoles"></div>
+          </div>
+          <div class="jrow">
+            <label class="jfield">Città<input name="city" autocomplete="address-level2" maxlength="80" placeholder="Es. Napoli" required /></label>
+            <label class="jfield">Instagram<input name="instagram" maxlength="60" placeholder="@nome" autocapitalize="off" /></label>
+          </div>
+          <div class="jrow">
+            <label class="jfield">Email<input name="email" type="email" autocomplete="email" maxlength="200" required /></label>
+            <label class="jfield">WhatsApp / telefono<input name="phone" type="tel" autocomplete="tel" maxlength="40" /></label>
+          </div>
+          <label class="jfield">Showreel o portfolio <small>(link, facoltativo)</small><input name="portfolio" inputmode="url" maxlength="300" placeholder="https://vimeo.com/…" autocapitalize="off" /></label>
+          <div class="jrow">
+            <div class="jfield"><span class="jlabel">Esperienza</span><div class="jchips" id="jExp"></div></div>
+            <div class="jfield"><span class="jlabel">Disponibile per</span><div class="jchips" id="jAvail"></div></div>
+          </div>
+          <label class="jfield">Due righe su di te <small>(facoltativo)</small><textarea name="message" rows="3" maxlength="800" placeholder="Lavori fatti, attrezzatura, cosa ti piacerebbe fare…"></textarea></label>
+          <input name="_honey" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
+          <label class="jconsent"><input type="checkbox" name="consent" /> <span>Acconsento a essere ricontattato da RSPRODUCTION per collaborazioni. I dati restano a RSPRODUCTION e non vengono ceduti a nessuno; puoi chiedere di cancellarli scrivendo a info.rsproduction.gfv@gmail.com.</span></label>
+          <p class="jerr" id="jErr" hidden></p>
+          <button class="chat__send chat__send--big magnetic" id="jSend" type="submit">Invia candidatura</button>
+        </form>
+        <div class="join__ok" id="joinOk" hidden>
+          <span class="join__check" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></span>
+          <h3>Grazie, <b></b>!</h3>
+          <p>La tua candidatura è arrivata. Quando c'è un progetto adatto ti contattiamo noi su WhatsApp o via email.</p>
+        </div>
+      </div>
+    </section>
   </main>
 
   <nav class="tabbar" id="tabbar" aria-label="Sezioni">
@@ -109,7 +158,7 @@
 
   <footer class="footer">
     <img src="assets/logo-white.png" alt="RSPRODUCTION" />
-    <p class="muted"><a class="link" href="https://www.instagram.com/_rsproduction_/" target="_blank" rel="noopener">Instagram ↗</a> · © <span id="year"></span> RSPRODUCTION</p>
+    <p class="muted"><a class="link" href="#join">Lavora con noi</a> · <a class="link" href="https://www.instagram.com/_rsproduction_/" target="_blank" rel="noopener">Instagram ↗</a> · © <span id="year"></span> RSPRODUCTION</p>
   </footer>
 
   <dialog class="player" id="player" aria-label="Video">
@@ -118,9 +167,10 @@
     <div class="player__info" id="playerInfo"></div>
   </dialog>
 
-  <script src="data.js?v=21"></script>
-  <script src="app.js?v=21"></script>
-  <script src="chat.js?v=21"></script>
-  <script src="track.js?v=21" defer></script>
+  <script src="data.js?v=22"></script>
+  <script src="app.js?v=22"></script>
+  <script src="chat.js?v=22"></script>
+  <script src="join.js?v=22"></script>
+  <script src="track.js?v=22" defer></script>
 </body>
 </html>

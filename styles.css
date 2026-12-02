@@ -419,3 +419,40 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
   .reel__layer, .reel__layer img, .reel__info > *, .reel__title .ch, .reel__num, .reel__wipe { transition: none; animation: none !important; opacity: 1; transform: none; }
   .reel__wipe { opacity: 0; }
 }
+
+/* ─────────────────────────────────────────────────────────────
+   LAVORA CON NOI
+   ───────────────────────────────────────────────────────────── */
+.join { display: grid; grid-template-columns: 1fr 1.25fr; gap: clamp(32px, 5vw, 80px); align-items: start; border-top: 1px solid var(--line); }
+.join__title { font-size: clamp(48px, 6.5vw, 104px); }
+.join__intro .lead { margin-top: 24px; color: #cfcdc8; }
+.join__list { list-style: none; margin-top: 26px; display: grid; gap: 10px; color: #cfcdc8; }
+.join__list li::before { content: "✦"; color: var(--accent); margin-right: 12px; font-size: 12px; vertical-align: 2px; }
+.join__card { background: var(--bg-2); border: 1px solid var(--line); border-radius: 22px; padding: clamp(20px, 3vw, 32px); }
+#joinForm { display: grid; gap: 18px; }
+.jrow { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.jfield { display: grid; gap: 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.jfield small, .jlabel small { text-transform: none; letter-spacing: 0; color: #5f5e5b; }
+.jfield input, .jfield textarea { width: 100%; background: #16161a; border: 1px solid #2c2c33; border-radius: 14px; color: var(--text); font: 400 15px/1.4 var(--sans); letter-spacing: 0; text-transform: none; padding: 13px 14px; outline: none; transition: border-color .2s; resize: vertical; }
+.jfield input:focus, .jfield textarea:focus { border-color: var(--accent); }
+.jfield.is-err input, .jfield.is-err textarea, .jfield.is-err .jchips { border-color: #e5484d; }
+.jfield.is-err .jchips { border: 1px solid #e5484d; border-radius: 14px; padding: 8px; }
+.jchips { display: flex; flex-wrap: wrap; gap: 7px; }
+.jchips .chip { font-size: 13px; padding: 8px 13px; text-transform: none; letter-spacing: 0; color: var(--text); animation: none; }
+.jchips .chip.is-on { background: var(--accent); border-color: var(--accent); color: #0b0b0b; }
+.jconsent { display: flex; gap: 12px; align-items: flex-start; font-size: 13px; line-height: 1.5; color: var(--muted); cursor: pointer; }
+.jconsent input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.jerr { color: #ff8a8d; font-size: 14px; }
+.join__ok { text-align: center; padding: 40px 10px; animation: msgIn .6s var(--ease) both; }
+.join__ok h3 { font: 400 clamp(36px, 4vw, 54px)/1 var(--display); text-transform: uppercase; margin-top: 18px; }
+.join__ok h3 b { color: var(--accent); font-weight: 400; }
+.join__ok p { color: #cfcdc8; margin-top: 12px; max-width: 40ch; margin-inline: auto; }
+.join__check svg { width: 84px; height: 84px; fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.join__check circle { stroke-dasharray: 151; stroke-dashoffset: 151; animation: draw .8s var(--ease) forwards; }
+.join__check path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: draw .5s .6s var(--ease) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@media (max-width: 1000px) { .join { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .jrow { grid-template-columns: 1fr; }
+  .join__card { border-radius: 16px; padding: 18px; }
+}

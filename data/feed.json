@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-02T03:20:16.325Z",
+  "updated": "2026-12-02T03:34:19.221Z",
   "instagram": [
     {
       "id": "18457851130124229",
@@ -100,6 +100,14 @@
     "valid": false,
     "expires": "mai",
     "dataAccessExpires": "mai",
+    "debugError": "(#100) You must provide an app access token, or a user access token that is an owner or developer of the app",
+    "meIsPage": false,
+    "meError": "(#100) Tried accessing nonexisting field (category)",
+    "permsError": null,
+    "perms": [
+      "instagram_basic",
+      "public_profile"
+    ],
     "checked": "2026-12-02"
   }
 }

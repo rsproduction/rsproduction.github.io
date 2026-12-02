@@ -15,7 +15,7 @@ const { IG_TOKEN, YT_PLAYLIST_ID } = process.env;
 const IG_LIMIT = 8;
 
 const prev = JSON.parse(await readFile(feedPath, "utf8").catch(() => "{}"));
-const feed = { updated: prev.updated ?? null, instagram: prev.instagram || [], youtube: prev.youtube || [], views: prev.views || {} };
+const feed = { updated: prev.updated ?? null, instagram: prev.instagram || [], youtube: prev.youtube || [], views: prev.views || {}, igStatus: prev.igStatus || null };
 
 // ── Instagram ────────────────────────────────────────────────
 async function syncInstagram() {
@@ -34,7 +34,7 @@ async function syncInstagram() {
     if (res.ok && Array.isArray(j.data)) { json = j; break; }
     lastErr = j.error?.message || res.status;
   }
-  if (!json) throw new Error("IG: " + lastErr);
+  if (!json) { feed.igStatus = { ok: false, lastOk: feed.igStatus?.lastOk || null, error: String(lastErr).slice(0, 120) }; throw new Error("IG: " + lastErr); }
 
   await mkdir(igDir, { recursive: true });
   const posts = [];
@@ -60,26 +60,8 @@ async function syncInstagram() {
   feed.instagram = posts;
   console.log(`IG: ${posts.length} post aggiornati.`);
 
-  // scheda del token (solo tipo e scadenze, MAI il token): serve a capire se e come va rinnovato
-  try {
-    const dbg = await fetch(`https://graph.facebook.com/v21.0/debug_token?input_token=${IG_TOKEN}&access_token=${IG_TOKEN}`).then((x) => x.json());
-    const d = dbg.data || {};
-    const when = (s) => (s ? new Date(s * 1000).toISOString().slice(0, 10) : "mai");
-    const me = await fetch(`https://graph.facebook.com/v21.0/me?fields=id,category&access_token=${IG_TOKEN}`).then((x) => x.json()).catch(() => ({}));
-    const perms = await fetch(`https://graph.facebook.com/v21.0/me/permissions?access_token=${IG_TOKEN}`).then((x) => x.json()).catch(() => ({}));
-    feed.igToken = {
-      kind: IG_TOKEN.slice(0, 4) === "IGAA" ? "instagram" : "facebook", type: d.type || null, valid: !!d.is_valid, expires: when(d.expires_at), dataAccessExpires: when(d.data_access_expires_at),
-      debugError: dbg.error?.message?.slice(0, 120) || null, meIsPage: !!me.category, meError: me.error?.message?.slice(0, 120) || null,
-      permsError: perms.error?.message?.slice(0, 120) || null, perms: (perms.data || []).filter((p) => p.status === "granted").map((p) => p.permission),
-      checked: new Date().toISOString().slice(0, 10),
-    };
-    console.log("IG token:", JSON.stringify(feed.igToken));
-  } catch (e) { console.log("IG token: scheda non disponibile"); }
-
-  // allunga la validità del token (dura 60 giorni; il rinnovo è consentito una volta ogni 24 ore)
-  const r = await fetch(`https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${IG_TOKEN}`).then((x) => x.json()).catch(() => ({}));
-  if (r.expires_in) feed.igTokenDaysLeft = Math.floor(r.expires_in / 86400);
-  if (r.access_token && r.access_token !== IG_TOKEN) console.log("IG: ATTENZIONE, Meta ha restituito un token nuovo: aggiorna il secret IG_TOKEN su GitHub.");
+  // Il token è di "utente di sistema" con scadenza "Mai" (Facebook Login for Business): non va rinnovato.
+  feed.igStatus = { ok: true, lastOk: new Date().toISOString().slice(0, 10) };
 }
 
 // ── YouTube: playlist pubblica dei tuoi lavori (feed RSS, nessuna chiave API) ──

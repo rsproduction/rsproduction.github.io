@@ -97,8 +97,18 @@ function render() {
   if (navigator.setAppBadge) nNew ? navigator.setAppBadge(nNew).catch(() => {}) : navigator.clearAppBadge?.().catch(() => {});
 }
 
+// Avviso: Instagram non si aggiorna (token revocato, password cambiata…)
+async function igCheck() {
+  try {
+    const f = await fetch("../data/feed.json", { cache: "no-store" }).then((r) => r.json());
+    const st = f.igStatus; const el = $("#igBanner");
+    const days = st?.lastOk ? Math.floor((Date.now() - new Date(st.lastOk)) / 864e5) : 0;
+    if (st && !st.ok && days >= 2) { el.innerHTML = `<span>Instagram non si aggiorna da ${days} giorni: i nuovi post non arrivano sul sito. Va ricollegato (scrivimelo e lo sistemiamo).</span>`; el.hidden = false; } else el.hidden = true;
+  } catch {}
+}
+
 function openList() {
-  current = null; show("list"); render(); notifUi();
+  current = null; show("list"); render(); notifUi(); igCheck();
   const id = location.hash.slice(1);
   if (id.startsWith("c-")) openApp(id.slice(2)); else if (id) openDetail(id);
 }

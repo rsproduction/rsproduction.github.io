@@ -94,20 +94,8 @@
     "p0yBMgehkUk": 245703,
     "mNsV4RZtUvw": 92266
   },
-  "igToken": {
-    "kind": "facebook",
-    "type": null,
-    "valid": false,
-    "expires": "mai",
-    "dataAccessExpires": "mai",
-    "debugError": "(#100) You must provide an app access token, or a user access token that is an owner or developer of the app",
-    "meIsPage": false,
-    "meError": "(#100) Tried accessing nonexisting field (category)",
-    "permsError": null,
-    "perms": [
-      "instagram_basic",
-      "public_profile"
-    ],
-    "checked": "2026-12-02"
+  "igStatus": {
+    "ok": true,
+    "lastOk": "2026-12-02"
   }
 }

@@ -316,12 +316,56 @@
   renderStrip();
   show(0, 1);
 
-  // ── Telefono: barra in basso con la sezione attiva
-  const tabs = $$("#tabbar a");
-  const secIo = new IntersectionObserver((entries) => entries.forEach((en) => {
-    if (en.isIntersecting) tabs.forEach((t) => t.classList.toggle("is-on", t.dataset.s === en.target.id));
-  }), { rootMargin: "-45% 0px -45% 0px" });
-  ["work", "about", "contact"].forEach((id) => secIo.observe(document.getElementById(id)));
+  // ── Telefono: pillola con il capitolo attuale + un'azione suggerita, menu a tutto schermo
+  const dock = $("#dock"), sheet = $("#sheetMenu");
+  const CHAPTERS = { top: ["00", "Home"], work: ["01", "Lavori"], about: ["02", "Chi siamo"], contact: ["03", "Progetto"], join: ["04", "Lavora con noi"] };
+  const NEXT = { top: ["Guarda i lavori", "↓", "#work"], work: ["Vuoi un video così?", "→", "#contact"], about: ["Raccontaci il progetto", "→", "#contact"], contact: ["Lavora con noi", "→", "#join"], join: ["Torna su", "↑", "#top"] };
+  let chapter = "top";
+  const setChapter = (id) => {
+    if (id === chapter || !CHAPTERS[id]) return;
+    chapter = id;
+    dock.classList.add("is-swap");
+    setTimeout(() => {
+      $("#dockNum").textContent = CHAPTERS[id][0]; $("#dockName").textContent = CHAPTERS[id][1];
+      const [t, ico, href] = NEXT[id]; $("#dockCtaTxt").textContent = t; $("#dockCtaIco").textContent = ico; $("#dockCta").setAttribute("href", href);
+      dock.classList.remove("is-swap");
+    }, 180);
+    $$(".sheetmenu__list a").forEach((a) => a.classList.toggle("is-on", a.dataset.s === id));
+  };
+  const secIo = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) setChapter(en.target.id || "top"); }), { rootMargin: "-45% 0px -45% 0px" });
+  [$(".hero"), ...["work", "about", "contact", "join"].map((id) => document.getElementById(id))].forEach((el) => el && secIo.observe(el));
+  // anello che si riempie mentre scorri
+  const ring = $("#dockProg"), RING = 2 * Math.PI * 15;
+  const ringUpdate = () => { const p = Math.min(1, Math.max(0, scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight))); ring.style.strokeDashoffset = RING * (1 - p); };
+  addEventListener("scroll", ringUpdate, { passive: true }); ringUpdate();
+  // menu
+  const openSheet = () => {
+    sheet.hidden = false; $("#dockOpen").setAttribute("aria-expanded", "true");
+    document.documentElement.classList.add("is-sheet");
+    requestAnimationFrame(() => requestAnimationFrame(() => sheet.classList.add("is-open")));
+    navigator.vibrate?.(8);
+    setTimeout(() => $(".sheetmenu__list a.is-on, .sheetmenu__list a")?.focus({ preventScroll: true }), 300);
+  };
+  const closeSheet = () => {
+    sheet.classList.remove("is-open"); $("#dockOpen").setAttribute("aria-expanded", "false");
+    document.documentElement.classList.remove("is-sheet");
+    setTimeout(() => { if (!sheet.classList.contains("is-open")) sheet.hidden = true; }, 450);
+  };
+  $("#dockOpen").addEventListener("click", openSheet);
+  $("#sheetClose").addEventListener("click", closeSheet);
+  sheet.addEventListener("click", (e) => { if (e.target.closest(".sheetmenu__list a")) closeSheet(); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) closeSheet(); });
+  $("#dockCta").addEventListener("click", () => navigator.vibrate?.(8));
+  // dentro la chat e il modulo candidature la pillola sparisce (non copre i pulsanti delle risposte)
+  const busy = new Set();
+  const busyIo = new IntersectionObserver((entries) => {
+    entries.forEach((en) => (en.intersectionRatio > .45 ? busy.add(en.target) : busy.delete(en.target)));
+    dock.classList.toggle("is-busy", busy.size > 0);
+  }, { threshold: [0, .45, .6] });
+  ["#chat", ".join__card"].forEach((sel) => { const el = $(sel); if (el) busyIo.observe(el); });
+  // quando scrivi in un campo la pillola si toglie di mezzo (la tastiera ha bisogno di spazio)
+  document.addEventListener("focusin", (e) => { if (e.target.matches("input, textarea")) dock.classList.add("is-away"); });
+  document.addEventListener("focusout", (e) => { if (e.target.matches("input, textarea")) dock.classList.remove("is-away"); });
 
   // ── Servizi, contatti
   $("#services").innerHTML = SERVICES.map(([t, d]) => `<li class="reveal"><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join("");
@@ -385,6 +429,7 @@
     const y = scrollY;
     nav.classList.toggle("is-scrolled", y > 40);
     nav.classList.toggle("is-hidden", y > 300 && y > lastY);
+    dock.classList.toggle("is-small", y > 300 && y > lastY);
     lastY = y;
   }, { passive: true });
   const io = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add("is-in"); io.unobserve(en.target); } }), { threshold: .15 });

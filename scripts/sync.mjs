@@ -65,7 +65,14 @@ async function syncInstagram() {
     const dbg = await fetch(`https://graph.facebook.com/v21.0/debug_token?input_token=${IG_TOKEN}&access_token=${IG_TOKEN}`).then((x) => x.json());
     const d = dbg.data || {};
     const when = (s) => (s ? new Date(s * 1000).toISOString().slice(0, 10) : "mai");
-    feed.igToken = { kind: IG_TOKEN.slice(0, 4) === "IGAA" ? "instagram" : "facebook", type: d.type || null, valid: !!d.is_valid, expires: when(d.expires_at), dataAccessExpires: when(d.data_access_expires_at), checked: new Date().toISOString().slice(0, 10) };
+    const me = await fetch(`https://graph.facebook.com/v21.0/me?fields=id,category&access_token=${IG_TOKEN}`).then((x) => x.json()).catch(() => ({}));
+    const perms = await fetch(`https://graph.facebook.com/v21.0/me/permissions?access_token=${IG_TOKEN}`).then((x) => x.json()).catch(() => ({}));
+    feed.igToken = {
+      kind: IG_TOKEN.slice(0, 4) === "IGAA" ? "instagram" : "facebook", type: d.type || null, valid: !!d.is_valid, expires: when(d.expires_at), dataAccessExpires: when(d.data_access_expires_at),
+      debugError: dbg.error?.message?.slice(0, 120) || null, meIsPage: !!me.category, meError: me.error?.message?.slice(0, 120) || null,
+      permsError: perms.error?.message?.slice(0, 120) || null, perms: (perms.data || []).filter((p) => p.status === "granted").map((p) => p.permission),
+      checked: new Date().toISOString().slice(0, 10),
+    };
     console.log("IG token:", JSON.stringify(feed.igToken));
   } catch (e) { console.log("IG token: scheda non disponibile"); }
 

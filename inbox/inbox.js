@@ -300,86 +300,159 @@ $("#bottombar").addEventListener("click", (e) => {
 // ─────────────────────────────────────────────────────────────
 //  VISITE DEL SITO (in diretta, visibili solo a te)
 // ─────────────────────────────────────────────────────────────
-let visits = [], statsTimer = null, statsChan = null;
+let live = [], liveEv = [], stats = null, period = "7", statsTimer = null, statsChan = null;
 const LIVE_MS = 75e3, DAY = 864e5;
 const flag = (cc) => (cc && /^[A-Za-z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc.toUpperCase()].map((ch) => 127397 + ch.charCodeAt(0))) : "🌍");
 const PAGE = { home: "Home", work: "Lavori", about: "Chi siamo", contact: "Racconta il progetto" };
-const CITY_IT = { Milan: "Milano", Naples: "Napoli", Rome: "Roma", Turin: "Torino", Florence: "Firenze", Venice: "Venezia", Genoa: "Genova", Padua: "Padova", Syracuse: "Siracusa", Leghorn: "Livorno", Mantua: "Mantova", "Reggio Calabria": "Reggio Calabria", Munich: "Monaco di Baviera", Cologne: "Colonia", Paris: "Parigi", London: "Londra", Lisbon: "Lisbona", Brussels: "Bruxelles", Geneva: "Ginevra", Zurich: "Zurigo", Lucerne: "Lucerna", Vienna: "Vienna", Athens: "Atene", Moscow: "Mosca", Seville: "Siviglia" };
+const CITY_IT = { Milan: "Milano", Naples: "Napoli", Rome: "Roma", Turin: "Torino", Florence: "Firenze", Venice: "Venezia", Genoa: "Genova", Padua: "Padova", Syracuse: "Siracusa", Leghorn: "Livorno", Mantua: "Mantova", Munich: "Monaco di Baviera", Cologne: "Colonia", Paris: "Parigi", London: "Londra", Lisbon: "Lisbona", Brussels: "Bruxelles", Geneva: "Ginevra", Zurich: "Zurigo", Lucerne: "Lucerna", Athens: "Atene", Moscow: "Mosca", Seville: "Siviglia" };
 const countryIt = (() => { try { const dn = new Intl.DisplayNames(["it"], { type: "region" }); return (cc, name) => (cc ? dn.of(cc.toUpperCase()) : name); } catch { return (cc, name) => name; } })();
+const langIt = (() => { try { const dn = new Intl.DisplayNames(["it"], { type: "language" }); return (l) => { try { return dn.of(l); } catch { return l; } }; } catch { return (l) => l; } })();
 const place = (v) => [CITY_IT[v.city] || v.city, countryIt(v.cc, v.country)].filter(Boolean).join(", ") || "Posizione sconosciuta";
 const source = (r) => {
   if (!r) return "Diretto / link salvato";
-  if (/instagram/.test(r)) return "Instagram";
-  if (/facebook|fb\./.test(r)) return "Facebook";
-  if (/google/.test(r)) return "Google";
-  if (/youtube/.test(r)) return "YouTube";
-  if (/tiktok/.test(r)) return "TikTok";
-  if (/whatsapp|wa\.me/.test(r)) return "WhatsApp";
-  if (/rsproduction/.test(r)) return "Diretto / link salvato";
+  if (/instagram/i.test(r)) return "Instagram";
+  if (/facebook|fb\./i.test(r)) return "Facebook";
+  if (/google/i.test(r)) return "Google";
+  if (/youtube/i.test(r)) return "YouTube";
+  if (/tiktok/i.test(r)) return "TikTok";
+  if (/whatsapp|wa\.me/i.test(r)) return "WhatsApp";
+  if (/rsproduction/i.test(r)) return "Diretto / link salvato";
   return r.replace(/^www\./, "");
 };
-const ago = (d) => { const s = Math.max(0, (Date.now() - new Date(d)) / 1000); return s < 60 ? "adesso" : s < 3600 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h"; };
+const mmss = (s) => { s = Math.max(0, Math.round(s)); return s >= 3600 ? Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m" : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "–");
 
-const demoVisits = () => {
-  const P = [["Milano", "Italia", "IT"], ["Napoli", "Italia", "IT"], ["Roma", "Italia", "IT"], ["Torino", "Italia", "IT"], ["Caserta", "Italia", "IT"], ["Lugano", "Svizzera", "CH"], ["Parigi", "Francia", "FR"]];
-  const R = ["l.instagram.com", "", "www.google.com", "", "l.instagram.com", "youtube.com"];
-  return Array.from({ length: 140 }, (_, i) => {
-    const p = P[i % 7 === 6 ? 6 : i % 5], t = Date.now() - (i < 3 ? i * 20e3 : Math.random() * 7 * DAY);
-    return { sid: "d" + i, first_seen: new Date(t - 60e3).toISOString(), last_seen: new Date(t).toISOString(), city: p[0], country: p[1], cc: p[2], device: i % 3 ? "mobile" : "desktop", page: ["home", "work", "work", "contact"][i % 4], referrer: R[i % 6], views: 1 };
-  });
+const periodStart = (p) => {
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  if (p === "today") return d;
+  if (p === "365") { d.setDate(1); d.setMonth(d.getMonth() - 11); return d; }
+  d.setDate(d.getDate() - (+p - 1)); return d;
 };
+const bucketOf = (p) => (p === "today" ? "hour" : p === "365" ? "month" : "day");
 
-async function loadVisits() {
-  if (DEMO) { if (!visits.length) visits = demoVisits(); return; }
-  const since = new Date(Date.now() - 7 * DAY).toISOString();
-  const { data, error } = await sb.from("visits").select("*").gte("first_seen", since).order("first_seen", { ascending: false }).limit(5000);
-  if (error) return toast("Visite non disponibili");
-  visits = data;
+// demo (?demo) per vedere la schermata senza dati veri
+const demoStats = (p) => {
+  const n = { today: 34, 7: 212, 30: 870, 365: 9400 }[p];
+  const B = bucketOf(p), start = periodStart(p), series = [];
+  const steps = B === "hour" ? new Date().getHours() + 1 : B === "month" ? 12 : +p;
+  for (let k = 0; k < steps; k++) { const t = new Date(start); B === "hour" ? t.setHours(k) : B === "month" ? t.setMonth(start.getMonth() + k) : t.setDate(start.getDate() + k); series.push({ t: t.toISOString(), n: Math.round((n / steps) * (0.5 + Math.random())) }); }
+  return { visits: n, returning: Math.round(n * .28), mobile: Math.round(n * .74), avg_sec: 96, engaged: Math.round(n * .6), series,
+    places: [["Milan", "Italy", "IT", .34], ["Naples", "Italy", "IT", .27], ["Rome", "Italy", "IT", .12], ["Caserta", "Italy", "IT", .07], ["Lugano", "Switzerland", "CH", .03]].map(([city, country, cc, f]) => ({ city, country, cc, n: Math.round(n * f) })),
+    sources: [["l.instagram.com", .52], ["", .25], ["www.google.com", .12], ["youtube.com", .06]].map(([k, f]) => ({ k, n: Math.round(n * f) })),
+    os: [["iPhone", .55], ["Android", .19], ["Mac", .16], ["Windows", .1]].map(([k, f]) => ({ k, n: Math.round(n * f) })),
+    browsers: [["Instagram", .45], ["Safari", .3], ["Chrome", .2], ["Firefox", .05]].map(([k, f]) => ({ k, n: Math.round(n * f) })),
+    langs: [["it-IT", .9], ["en-US", .07], ["fr-FR", .03]].map(([k, f]) => ({ k, n: Math.round(n * f) })),
+    videos: [["Yamal — Le One", .21], ["Diego — Le One, NiceKidd", .14], ["Miez a Via — Baby Gang feat. Geolier", .11], ["Raffaella Fico — Le One, Higashi", .07]].map(([k, f]) => ({ k, n: Math.round(n * f) })),
+    artists: [["Le One", .09], ["Baby Gang", .06], ["Ntò", .03]].map(([k, f]) => ({ k, n: Math.round(n * f) })),
+    funnel: { visits: n, works: Math.round(n * .71), played: Math.round(n * .33), chat: Math.round(n * .09), contact: Math.round(n * .05), brief: Math.round(n * .035) } };
+};
+const demoLive = () => [
+  { sid: "a", first_seen: new Date(Date.now() - 140e3).toISOString(), last_seen: new Date().toISOString(), city: "Napoli", country: "Italia", cc: "IT", device: "mobile", os: "iPhone", browser: "Instagram", page: "work", referrer: "l.instagram.com", is_return: true, visit_no: 3 },
+  { sid: "b", first_seen: new Date(Date.now() - 40e3).toISOString(), last_seen: new Date().toISOString(), city: "Milano", country: "Italia", cc: "IT", device: "desktop", os: "Mac", browser: "Safari", page: "contact", referrer: "www.google.com", is_return: false, visit_no: 1 },
+];
+const demoLiveEv = () => [{ sid: "a", type: "play", label: "Yamal — Le One" }, { sid: "a", type: "artist", label: "Le One" }, { sid: "b", type: "chat_start", label: "Videoclip" }];
+
+async function loadLive() {
+  if (DEMO) { live = demoLive(); liveEv = demoLiveEv(); return; }
+  const since = new Date(Date.now() - LIVE_MS).toISOString();
+  const { data } = await sb.from("visits").select("*").gte("last_seen", since).order("last_seen", { ascending: false }).limit(200);
+  live = data || [];
+  if (live.length) { const { data: ev } = await sb.from("visit_events").select("sid, type, label, at").in("sid", live.map((v) => v.sid)).order("at"); liveEv = ev || []; } else liveEv = [];
+}
+async function loadStats() {
+  if (DEMO) { stats = demoStats(period); return; }
+  const { data, error } = await sb.rpc("visit_stats", { p_from: periodStart(period).toISOString(), p_bucket: bucketOf(period) });
+  if (error) { toast("Statistiche non disponibili"); return; }
+  stats = data;
+}
+
+function renderLive() {
+  const now = Date.now();
+  const L = live.filter((v) => now - new Date(v.last_seen) < LIVE_MS);
+  $("#sLive").textContent = L.length;
+  $("#sLiveLbl").textContent = L.length === 1 ? "persona sul sito adesso" : "persone sul sito adesso";
+  $(".live").classList.toggle("is-zero", !L.length);
+  $("#sNow").innerHTML = L.map((v) => {
+    const ev = liveEv.filter((e) => e.sid === v.sid);
+    const seen = [...new Set(ev.filter((e) => e.type === "play").map((e) => e.label.split(" — ")[0]))];
+    const tags = [
+      v.is_return ? `<span class="tag tag--ret">torna · ${v.visit_no}ª volta</span>` : `<span class="tag">prima volta</span>`,
+      ev.some((e) => e.type === "brief") ? `<span class="tag tag--hot">ha inviato un brief</span>` : ev.some((e) => e.type === "chat_start") ? `<span class="tag tag--hot">sta compilando la chat</span>` : "",
+      ev.some((e) => e.type === "audio") ? `<span class="tag">audio acceso</span>` : "",
+    ].join("");
+    return `<li><span class="fl">${flag(v.cc)}</span><span class="who"><b>${esc(place(v))}</b>
+      <span>${esc(v.os || (v.device === "mobile" ? "Telefono" : "Computer"))}${v.browser ? " · " + esc(v.browser) : ""} · da ${esc(source(v.utm || v.referrer))} · ${mmss((now - new Date(v.first_seen)) / 1000)}</span>
+      <em>Ora su: ${esc(PAGE[v.page] || "Home")}${seen.length ? " · ha guardato " + esc(seen.join(", ")) : ""}</em>${tags}</span><span class="dot"></span></li>`;
+  }).join("");
 }
 
 function renderStats() {
-  const now = Date.now();
-  const live = visits.filter((v) => now - new Date(v.last_seen) < LIVE_MS).sort((a, b) => new Date(b.last_seen) - new Date(a.last_seen));
-  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
-  const week = visits.filter((v) => now - new Date(v.first_seen) < 7 * DAY);
-  $("#sLive").textContent = live.length;
-  $("#sLiveLbl").textContent = live.length === 1 ? "persona sul sito adesso" : "persone sul sito adesso";
-  $(".live").classList.toggle("is-zero", !live.length);
-  $("#sToday").textContent = week.filter((v) => new Date(v.first_seen) >= today0).length;
-  $("#sWeek").textContent = week.length;
-  $("#sMobile").textContent = week.length ? Math.round((week.filter((v) => v.device === "mobile").length / week.length) * 100) + "%" : "–";
+  if (!stats) return;
+  const S = stats, V = S.visits || 0;
+  $("#sVisits").textContent = V;
+  $("#sRet").textContent = pct(S.returning, V);
+  $("#sTime").textContent = mmss(S.avg_sec || 0);
+  $("#sMobile").textContent = pct(S.mobile, V);
 
-  // ultimi 7 giorni, un giorno per barra
-  const days = Array.from({ length: 7 }, (_, k) => { const d = new Date(today0); d.setDate(d.getDate() - (6 - k)); return d; });
-  const counts = days.map((d) => week.filter((v) => { const f = new Date(v.first_seen); return f >= d && f < new Date(d.getTime() + DAY); }).length);
-  const max = Math.max(1, ...counts);
-  $("#sBars").innerHTML = days.map((d, k) => `<div class="${k === 6 ? "is-today" : ""}"><b>${counts[k] || ""}</b><i style="height:${Math.max(3, (counts[k] / max) * 80)}px"></i><small>${k === 6 ? "oggi" : d.toLocaleDateString("it-IT", { weekday: "short" }).replace(".", "")}</small></div>`).join("");
+  // grafico: ore di oggi / giorni / mesi
+  const B = bucketOf(period), start = periodStart(period);
+  const keys = [], lab = [];
+  const steps = B === "hour" ? 24 : B === "month" ? 12 : +period;
+  for (let k = 0; k < steps; k++) {
+    const t = new Date(start);
+    if (B === "hour") t.setHours(k); else if (B === "month") t.setMonth(start.getMonth() + k); else t.setDate(start.getDate() + k);
+    keys.push(t.getTime());
+    lab.push(B === "hour" ? (k % 3 === 0 ? String(k) : "") : B === "month" ? t.toLocaleDateString("it-IT", { month: "short" }).replace(".", "") : steps > 7 ? (k % 5 === 0 || k === steps - 1 ? String(t.getDate()) : "") : t.toLocaleDateString("it-IT", { weekday: "short" }).replace(".", ""));
+  }
+  const map = new Map((S.series || []).map((x) => [new Date(x.t).getTime(), x.n]));
+  const vals = keys.map((k) => map.get(k) || 0), max = Math.max(1, ...vals);
+  const nowKey = (() => { const t = new Date(); if (B === "hour") t.setMinutes(0, 0, 0); else { t.setHours(0, 0, 0, 0); if (B === "month") t.setDate(1); } return t.getTime(); })();
+  const bars = $("#sBars");
+  bars.classList.toggle("many", steps > 7); bars.style.setProperty("--n", steps);
+  bars.innerHTML = vals.map((n, k) => `<div class="${keys[k] === nowKey ? "is-today" : ""}"><b>${steps <= 12 && n ? n : ""}</b><i style="height:${Math.max(3, (n / max) * 80)}px" title="${n}"></i><small>${lab[k]}</small></div>`).join("");
 
-  // chi c'è adesso
-  $("#sNow").innerHTML = live.map((v) => `<li><span class="fl">${flag(v.cc)}</span><span class="who"><b>${esc(place(v))}</b><span>${v.device === "mobile" ? "📱 Telefono" : "💻 Computer"} · ${esc(PAGE[v.page] || v.page || "Home")} · da ${esc(source(v.referrer))}</span></span><span class="dot"></span></li>`).join("");
-  $("#sNowEmpty").hidden = live.length > 0;
+  // percorso fino al brief
+  const F = S.funnel || {};
+  const rows = [["Visitano il sito", F.visits], ["Arrivano ai Lavori", F.works], ["Aprono un video", F.played], ["Iniziano la chat", F.chat], ["Lasciano i contatti", F.contact], ["Inviano il brief", F.brief]];
+  $("#sFunnel").innerHTML = rows.map(([l, n]) => `<li><i style="width:${V ? ((n || 0) / V) * 100 : 0}%"></i><span>${l}</span><b>${n || 0}<small>${pct(n || 0, V)}</small></b></li>`).join("");
 
-  // classifiche
-  const top = (key) => { const m = new Map(); week.forEach((v) => { const k = key(v); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]).slice(0, 8); };
-  const list = (rows, icon) => { const mx = Math.max(1, ...rows.map((r) => r[1])); return rows.map(([k, n]) => `<li><span>${icon(k)}</span><span>${esc(k.split("|")[0])}</span><b>${n}</b><span class="meter"><i style="width:${(n / mx) * 100}%"></i></span></li>`).join("") || '<li class="muted">Ancora nessuna visita.</li>'; };
-  $("#sPlaces").innerHTML = list(top((v) => `${place(v)}|${v.cc || ""}`), (k) => flag(k.split("|")[1]));
-  $("#sRefs").innerHTML = list(top((v) => source(v.referrer)), (k) => ({ Instagram: "📸", Google: "🔎", YouTube: "▶️", Facebook: "👥", TikTok: "🎵", WhatsApp: "💬" }[k] || "🔗"));
+  const list = (rows, icon = () => "", name = (k) => k) => {
+    const mx = Math.max(1, ...rows.map((r) => r.n));
+    return rows.map((r) => `<li><span>${icon(r)}</span><span>${esc(name(r))}</span><b>${r.n}</b><span class="meter"><i style="width:${(r.n / mx) * 100}%"></i></span></li>`).join("") || '<li class="muted">Ancora niente in questo periodo.</li>';
+  };
+  // le fonti uguali (es. due indirizzi di Instagram) si sommano
+  const merged = (arr, fn) => { const m = new Map(); (arr || []).forEach((r) => { const k = fn(r); m.set(k, (m.get(k) || 0) + r.n); }); return [...m].map(([k, n]) => ({ k, n })).sort((a, b) => b.n - a.n); };
+  $("#sVideos").innerHTML = list(S.videos || [], () => "▶️", (r) => r.k);
+  $("#sArtists").innerHTML = list(S.artists || [], () => "🎤", (r) => r.k);
+  $("#sPlaces").innerHTML = list(S.places || [], (r) => flag(r.cc), (r) => place(r));
+  $("#sRefs").innerHTML = list(merged(S.sources, (r) => source(r.k)), (r) => ({ Instagram: "📸", Google: "🔎", YouTube: "▶️", Facebook: "👥", TikTok: "🎵", WhatsApp: "💬" }[r.k] || "🔗"), (r) => r.k);
+  $("#sOs").innerHTML = list(S.os || [], (r) => ({ iPhone: "📱", Android: "📱", iPad: "📱", Mac: "💻", Windows: "💻", Linux: "💻" }[r.k] || "❔"), (r) => (r.k === "?" ? "Sconosciuto" : r.k));
+  $("#sBrowsers").innerHTML = list(S.browsers || [], () => "🌐", (r) => (r.k === "Instagram" ? "Dentro Instagram" : r.k === "Facebook" ? "Dentro Facebook" : r.k === "TikTok" ? "Dentro TikTok" : r.k === "?" ? "Sconosciuto" : r.k));
+  $("#sLangs").innerHTML = list(merged(S.langs, (r) => (r.k || "?").split("-")[0]), () => "🗣", (r) => (r.k === "?" ? "Sconosciuta" : langIt(r.k)));
   $("#sUpd").textContent = "rsproduction.it in diretta · aggiornato " + new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
 }
 
+async function refreshStats() { await Promise.all([loadLive(), loadStats()]); renderLive(); renderStats(); }
+
 async function openStats() {
   show("stats"); window.scrollTo(0, 0);
-  await loadVisits(); renderStats();
+  await refreshStats();
   if (!DEMO && !statsChan) {
-    statsChan = sb.channel("visits").on("postgres_changes", { event: "*", schema: "public", table: "visits" }, (p) => {
-      if (!p.new?.sid) return;
-      const i = visits.findIndex((v) => v.sid === p.new.sid);
-      if (i >= 0) visits[i] = p.new; else visits.unshift(p.new);
-      if (!$("#stats").hidden) renderStats();
-    }).subscribe();
+    let t = null;
+    const later = () => { clearTimeout(t); t = setTimeout(async () => { if ($("#stats").hidden) return; await loadLive(); renderLive(); }, 800); };
+    statsChan = sb.channel("visits")
+      .on("postgres_changes", { event: "*", schema: "public", table: "visits" }, later)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "visit_events" }, later)
+      .subscribe();
   }
   clearInterval(statsTimer);
-  statsTimer = setInterval(() => { if (!$("#stats").hidden) renderStats(); }, 10000);
+  statsTimer = setInterval(async () => { if ($("#stats").hidden) return; renderLive(); }, 10000);
 }
+$("#sPeriod").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  period = b.dataset.p;
+  $("#sPeriod").querySelectorAll("button").forEach((x) => x.classList.toggle("is-on", x === b));
+  await loadStats(); renderStats();
+});
 
 init();

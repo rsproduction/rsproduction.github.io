@@ -234,7 +234,7 @@
   soundBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     setSound(!soundOn);
-    if (soundOn) startVideo(layer);
+    if (soundOn) { startVideo(layer); window.rsTrack?.("audio", list[idx]?.title || ""); }
     applySound(layer?._v);
     restartProgress();
   });
@@ -293,11 +293,13 @@
     dropArtistChip();
     $$("#filters button").forEach((x) => x.setAttribute("aria-pressed", x === b));
     applyList(WORKS.filter(filters[+b.dataset.f][1]));
+    window.rsTrack?.("filter", b.textContent.trim());
   });
   // clic su un artista nella fascia dei nomi → la galleria mostra solo i suoi video
   $("#marquee").addEventListener("click", (e) => {
     const b = e.target.closest(".mq"); if (!b) return;
     const name = b.dataset.a;
+    window.rsTrack?.("artist", name);
     const mine = WORKS.filter((w) => splitArtists(w.artist).includes(name));
     if (!mine.length) return;
     dropArtistChip();
@@ -341,6 +343,7 @@
   function openWork(w) {
     if (!w) return;
     userMoved();
+    window.rsTrack?.("play", `${w.title} — ${w.artist}`);
     safe(() => layer?._v?.p?.pauseVideo()); heroVideo.pause();
     if (w.ig) {
       const embed = w.ig.replace(/\/?(\?.*)?$/, "/") + "embed";

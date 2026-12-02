@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="inbox.css?v=5" />
+  <link rel="stylesheet" href="inbox.css?v=6" />
 </head>
 <body>
   <!-- LOGIN -->
@@ -134,20 +134,37 @@
       <b id="sLive">0</b>
       <span id="sLiveLbl">persone sul sito adesso</span>
     </div>
-    <div class="kpis">
-      <div><b id="sToday">0</b><span>Oggi</span></div>
-      <div><b id="sWeek">0</b><span>Ultimi 7 giorni</span></div>
+    <ul class="vlist" id="sNow"></ul>
+
+    <nav class="tabs period" id="sPeriod">
+      <button data-p="today">Oggi</button><button data-p="7" class="is-on">7 giorni</button><button data-p="30">30 giorni</button><button data-p="365">12 mesi</button>
+    </nav>
+    <div class="kpis kpis--4">
+      <div><b id="sVisits">0</b><span>Visite</span></div>
+      <div><b id="sRet">0%</b><span>Tornano</span></div>
+      <div><b id="sTime">0:00</b><span>Tempo medio</span></div>
       <div><b id="sMobile">0%</b><span>Da telefono</span></div>
     </div>
     <div class="bars" id="sBars"></div>
-    <h3>Adesso sul sito</h3>
-    <ul class="vlist" id="sNow"></ul>
-    <p class="muted" id="sNowEmpty">Nessuno in questo momento.</p>
-    <h3>Da dove · ultimi 7 giorni</h3>
+
+    <h3>Dalla visita al brief</h3>
+    <ul class="funnel" id="sFunnel"></ul>
+
+    <h3>Video più guardati</h3>
+    <ul class="places" id="sVideos"></ul>
+    <h3>Artisti cliccati</h3>
+    <ul class="places" id="sArtists"></ul>
+    <h3>Da dove</h3>
     <ul class="places" id="sPlaces"></ul>
     <h3>Come arrivano</h3>
     <ul class="places" id="sRefs"></ul>
-    <p class="muted small">Visite anonime: nessun cookie, nessun IP salvato. Le tue visite non contano.</p>
+    <h3>Dispositivi</h3>
+    <ul class="places" id="sOs"></ul>
+    <h3>Browser e app</h3>
+    <ul class="places" id="sBrowsers"></ul>
+    <h3>Lingua</h3>
+    <ul class="places" id="sLangs"></ul>
+    <p class="muted small">Visite anonime: nessun cookie, nessun IP salvato, nessun dato della chat. Le tue visite non contano.</p>
   </section>
 
   <!-- BARRA IN BASSO -->
@@ -167,6 +184,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="inbox.js?v=5"></script>
+  <script type="module" src="inbox.js?v=6"></script>
 </body>
 </html>

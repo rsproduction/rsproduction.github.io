@@ -133,3 +133,22 @@ h3 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: v
 .places .meter i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 .places b { font-weight: 600; }
 .small { font-size: 12px; margin-top: 22px; }
+
+/* ── Visite v2 */
+.period { margin: 22px 0 10px; }
+.kpis--4 { grid-template-columns: repeat(4, 1fr); }
+.kpis--4 b { font-size: 26px; }
+.bars { overflow-x: auto; scrollbar-width: none; }
+.bars.many { grid-template-columns: repeat(var(--n), minmax(9px, 1fr)); gap: 3px; }
+.bars.many small { font-size: 9px; }
+.bars.many b { font-size: 9px; }
+.vlist { margin-top: 10px; }
+.vlist .who em { display: block; font-style: normal; font-size: 12.5px; color: #cfcdc8; margin-top: 3px; }
+.vlist .tag { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--bg-3); color: var(--muted); margin: 4px 4px 0 0; }
+.vlist .tag--ret { background: #1f3a2a; color: #9ff0bf; }
+.vlist .tag--hot { background: rgba(255,90,31,.18); color: #ffb08f; }
+.funnel { list-style: none; display: grid; gap: 6px; }
+.funnel li { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 11px 14px; border-radius: 14px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; font-size: 14.5px; }
+.funnel li i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,90,31,.16); border-right: 2px solid var(--accent); }
+.funnel li span, .funnel li b { position: relative; }
+.funnel li b small { color: var(--muted); font-weight: 400; margin-left: 6px; }

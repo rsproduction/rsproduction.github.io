@@ -77,6 +77,8 @@
   const answer = (step, value, shown) => {
     answers[step.id] = value;
     history.push(step.id);
+    if (step.id === "type") window.rsTrack?.("chat_start", value);
+    if (step.id === "contact") window.rsTrack?.("chat_contact", answers.type || "");
     bubble(shown ?? (Array.isArray(value) ? value.join(", ") : value || "—"), "me");
     clear();
     next();
@@ -230,6 +232,7 @@
       const res = await Promise.allSettled([toInbox(), toEmail()]);
       if (!res.some((x) => x.status === "fulfilled")) throw new Error("nessun canale");
       clear();
+      window.rsTrack?.("brief", answers.type || "");
       await typing();
       bubble(`Fatto, ${c.name.split(" ")[0]}! Il brief è arrivato a RSPRODUCTION. Ti ricontattiamo al più presto su ${c.email}${c.phone ? " o su WhatsApp" : ""}.`);
       restartBtn.hidden = false;

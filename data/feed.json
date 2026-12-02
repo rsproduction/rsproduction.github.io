@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-01T11:07:34.696Z",
+  "updated": "2026-12-02T03:20:16.325Z",
   "instagram": [
     {
       "id": "18457851130124229",
@@ -93,5 +93,13 @@
     "ozNResFeyvQ": 19945683,
     "p0yBMgehkUk": 245703,
     "mNsV4RZtUvw": 92266
+  },
+  "igToken": {
+    "kind": "facebook",
+    "type": null,
+    "valid": false,
+    "expires": "mai",
+    "dataAccessExpires": "mai",
+    "checked": "2026-12-02"
   }
 }

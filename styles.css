@@ -430,6 +430,7 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .join__list li::before { content: "✦"; color: var(--accent); margin-right: 12px; font-size: 12px; vertical-align: 2px; }
 .join__card { background: var(--bg-2); border: 1px solid var(--line); border-radius: 22px; padding: clamp(20px, 3vw, 32px); }
 #joinForm { display: grid; gap: 18px; }
+#joinForm[hidden], .join__ok[hidden] { display: none; }
 .jrow { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .jfield { display: grid; gap: 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .jfield small, .jlabel small { text-transform: none; letter-spacing: 0; color: #5f5e5b; }

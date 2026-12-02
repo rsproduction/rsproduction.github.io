@@ -60,6 +60,15 @@ async function syncInstagram() {
   feed.instagram = posts;
   console.log(`IG: ${posts.length} post aggiornati.`);
 
+  // scheda del token (solo tipo e scadenze, MAI il token): serve a capire se e come va rinnovato
+  try {
+    const dbg = await fetch(`https://graph.facebook.com/v21.0/debug_token?input_token=${IG_TOKEN}&access_token=${IG_TOKEN}`).then((x) => x.json());
+    const d = dbg.data || {};
+    const when = (s) => (s ? new Date(s * 1000).toISOString().slice(0, 10) : "mai");
+    feed.igToken = { kind: IG_TOKEN.slice(0, 4) === "IGAA" ? "instagram" : "facebook", type: d.type || null, valid: !!d.is_valid, expires: when(d.expires_at), dataAccessExpires: when(d.data_access_expires_at), checked: new Date().toISOString().slice(0, 10) };
+    console.log("IG token:", JSON.stringify(feed.igToken));
+  } catch (e) { console.log("IG token: scheda non disponibile"); }
+
   // allunga la validità del token (dura 60 giorni; il rinnovo è consentito una volta ogni 24 ore)
   const r = await fetch(`https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${IG_TOKEN}`).then((x) => x.json()).catch(() => ({}));
   if (r.expires_in) feed.igTokenDaysLeft = Math.floor(r.expires_in / 86400);

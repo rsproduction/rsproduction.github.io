@@ -31,7 +31,6 @@ jobs:
           node-version: 20
 
       - name: Sync Instagram + YouTube
-        if: github.event_name != 'push'
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           YT_PLAYLIST_ID: ${{ vars.YT_PLAYLIST_ID }}
@@ -42,7 +41,6 @@ jobs:
         run: node scripts/seo.mjs
 
       - name: Salva i dati aggiornati
-        if: github.event_name != 'push'
         continue-on-error: true   # se il salvataggio fallisce, il sito viene comunque ripubblicato con i dati nuovi
         run: |
           git config user.name "rs-sync-bot"

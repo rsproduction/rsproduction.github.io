@@ -81,6 +81,7 @@
   const known = (p) => WORKS.some((w) => (w.ig && p.permalink && w.ig.replace(/\/$/, "") === p.permalink.replace(/\/$/, "")) || String(p.caption).toUpperCase().includes(String(w.title).toUpperCase()));
   for (const p of feed.instagram || []) {
     if (!p.image || p.date < (SITE.autoSince || "9999") || known(p)) continue;
+    if (/rsproduction\.it|#nosito/i.test(p.caption || "")) continue; // pubblicità del sito, o post con #nosito nella didascalia
     const line = (p.caption || "").split("\n")[0].replace(/[#@]\S+/g, "").trim();
     const [left, ...right] = line.split(/\s[-–—]\s/);
     WORKS.push({ ig: p.permalink, cover: p.image, date: p.date, year: new Date(p.date).getFullYear(),

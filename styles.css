@@ -339,7 +339,7 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .reel__num.is-swap { animation: numIn 1.1s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes numIn { from { opacity: 0; transform: translateY(30%); } }
 /* titolo lettera per lettera */
-.reel__title .w { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: nowrap; padding-bottom: .04em; }
+.reel__title .w { display: inline-block; overflow: hidden; vertical-align: bottom; max-width: 100%; padding-bottom: .04em; }
 .reel__title .ch { display: inline-block; }
 .reel__info.is-swap .reel__title { animation: none; opacity: 1; transform: none; }
 .reel__info.is-swap .reel__title .ch { animation: chUp .8s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(.12s + var(--i) * 28ms); }

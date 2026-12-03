@@ -164,3 +164,5 @@ h3 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: v
 .pill--colloquio { background: #3a2f12; color: #ffd27a; }
 .pill--team { background: #163a26; color: #8ff0b6; }
 .pill--scartata { background: var(--bg-3); color: var(--muted); }
+
+.torder { display: block; margin: 4px 0 10px; padding: 8px 0; font-size: 13px; color: var(--muted, #8c8b88); background: none; border: 0; }

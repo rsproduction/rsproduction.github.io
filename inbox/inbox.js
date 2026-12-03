@@ -474,10 +474,10 @@ $("#sPeriod").addEventListener("click", async (e) => {
 // ─────────────────────────────────────────────────────────────
 //  CANDIDATURE "LAVORA CON NOI"
 // ─────────────────────────────────────────────────────────────
-let apps = [], tFilter = "attive", tRole = "", curApp = null, tNoteTimer = null;
+let apps = [], tFilter = "tutte", tOldFirst = localStorage.getItem("rs_team_order") !== "new", tRole = "", curApp = null, tNoteTimer = null;
 const A_STATUSES = [["nuova", "Nuova"], ["contattato", "Contattato"], ["colloquio", "Colloquio / prova"], ["team", "Nel team"], ["scartata", "Scartata"]];
 const aLabel = (s) => (A_STATUSES.find(([k]) => k === s) || [, s])[1];
-const T_TABS = [["attive", "Da gestire", (a) => ["nuova", "contattato", "colloquio"].includes(a.status)], ["nuova", "Nuove", (a) => a.status === "nuova"], ["team", "Nel team", (a) => a.status === "team"], ["scartata", "Scartate", (a) => a.status === "scartata"], ["tutte", "Tutte", () => true]];
+const T_TABS = [["tutte", "Tutti", () => true], ["attive", "Da gestire", (a) => ["nuova", "contattato", "colloquio"].includes(a.status)], ["nuova", "Nuove", (a) => a.status === "nuova"], ["team", "Nel team", (a) => a.status === "team"], ["scartata", "Scartate", (a) => a.status === "scartata"]];
 const fullName = (a) => `${a.first_name} ${a.last_name}`;
 const waNum = (p) => (p ? p.replace(/[^\d+]/g, "").replace(/^00/, "+").replace(/^(?!\+)/, "+39").replace("+", "") : "");
 
@@ -488,8 +488,15 @@ const demoApps = () => [
 
 async function loadApps() {
   if (DEMO) return;
-  const { data, error } = await sb.from("applications").select("*").order("created_at", { ascending: false }).limit(1000);
-  if (!error) apps = data;
+  // tutti i candidati, senza limite: si caricano a blocchi da 1000
+  const all = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from("applications").select("*").order("created_at", { ascending: true }).order("id").range(from, from + 999);
+    if (error) { toast("Candidature non aggiornate, riprova"); return; }
+    all.push(...data);
+    if (data.length < 1000) break;
+  }
+  apps = all;
   teamBadge();
 }
 function teamBadge() { const n = apps.filter((a) => a.status === "nuova").length; const el = $("#teamBadge"); el.textContent = n; el.hidden = !n; }
@@ -502,7 +509,8 @@ function renderTeam() {
   const roles = [...new Set(base.flatMap((a) => a.roles || []))].sort();
   if (tRole && !roles.includes(tRole)) tRole = "";
   $("#tRoles").innerHTML = roles.length > 1 ? [`<button class="${!tRole ? "is-on" : ""}" data-r="">Tutti i ruoli</button>`, ...roles.map((r) => `<button class="${r === tRole ? "is-on" : ""}" data-r="${esc(r)}">${esc(r)}</button>`)].join("") : "";
-  const list = base.filter((a) => !tRole || (a.roles || []).includes(tRole));
+  const list = base.filter((a) => !tRole || (a.roles || []).includes(tRole)).sort((a, b) => (tOldFirst ? 1 : -1) * (new Date(a.created_at) - new Date(b.created_at)));
+  $("#tOrder").textContent = tOldFirst ? "Dal più vecchio al più nuovo ⇅" : "Dal più nuovo al più vecchio ⇅";
   $("#tCards").innerHTML = list.map((a) => `
     <li><button class="card ${a.status === "nuova" ? "is-new" : ""}" data-id="${a.id}">
       <div class="card__row"><span class="card__who">${esc(fullName(a))}</span><span class="pill pill--${a.status}">${aLabel(a.status)}</span></div>
@@ -556,10 +564,7 @@ $("#tNotes").addEventListener("input", () => {
   tNoteTimer = setTimeout(async () => { if (await updateApp({ notes: $("#tNotes").value })) $("#tSaved").textContent = "salvato"; }, 700);
 });
 $("#tBack").addEventListener("click", () => { history.replaceState(null, "", location.pathname + location.search); openTeam(); });
-$("#tDel").addEventListener("click", async () => {
-  if (!curApp || !confirm(`Eliminare la candidatura di ${fullName(curApp)}? Non si può annullare.`)) return;
-  if (!DEMO) { const { error } = await sb.from("applications").delete().eq("id", curApp.id); if (error) return toast("Non eliminata"); }
-  apps = apps.filter((a) => a !== curApp); toast("Eliminata"); $("#tBack").click();
-});
+// I candidati non si cancellano dall'app: chi non serve si mette in "Scartata" e resta in "Tutti".
+$("#tOrder").addEventListener("click", () => { tOldFirst = !tOldFirst; localStorage.setItem("rs_team_order", tOldFirst ? "old" : "new"); renderTeam(); });
 
 init();

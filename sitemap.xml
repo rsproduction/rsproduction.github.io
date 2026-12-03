@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>https://rsproduction.it/</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <video:video>
@@ -81,6 +81,13 @@
       <video:description>Videoclip di Fishball, Armando Castillo, Exynos diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
       <video:player_loc>https://www.youtube.com/embed/qQdqgv0TEc0</video:player_loc>
       <video:publication_date>2026-02-23T12:00:00+01:00</video:publication_date>
+    </video:video>
+    <video:video>
+      <video:thumbnail_loc>https://i.ytimg.com/vi/oxqumcZoFhQ/hqdefault.jpg</video:thumbnail_loc>
+      <video:title>ROCOCÒ — Emme Effe</video:title>
+      <video:description>Videoclip di Emme Effe: riprese di Riccardo Santovito (RSPRODUCTION).</video:description>
+      <video:player_loc>https://www.youtube.com/embed/oxqumcZoFhQ</video:player_loc>
+      <video:publication_date>2025-12-12T12:00:00+01:00</video:publication_date>
     </video:video>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/ia85JHozsP8/hqdefault.jpg</video:thumbnail_loc>

@@ -1,6 +1,14 @@
 {
-  "updated": "2026-12-02T08:09:04.218Z",
+  "updated": "2026-12-03T08:14:51.654Z",
   "instagram": [
+    {
+      "id": "18121898617995030",
+      "type": "REEL",
+      "date": "2026-12-02T23:56:39+0000",
+      "caption": "www.rsproduction.it",
+      "permalink": "https://www.instagram.com/reel/DgdyPvWN-5L/",
+      "image": "assets/ig/18121898617995030.jpg"
+    },
     {
       "id": "18457851130124229",
       "type": "CAROUSEL_ALBUM",
@@ -56,21 +64,13 @@
       "caption": "AGOSTO — NTÒ feat. GUÈ Prod. by djklonh\nFuori ora il video ufficiale. 🌊\n\nPRODUZIONE: _rsproduction_ \nREGIA: _rsproduction_ \nDOP: vittorio_cicciarello \n1AC / CAMERA OPERATOR: _rsproduction_ \nEDITING: _rsproduction_ & riky.b_333 \nVFX: riky.b_333 \nFOTOGRAFIA: vittorio_cicciarello \nBACKSTAGE: rosselloskiii \nMUA: goldeyez_ \nSTYLING: geremioooo \n\nOUTFITS:\nkarmine_it by carmineferraro__ \nleodonatii \nhighsocietyvnc \n\nJEWELLERY: filippo.varlese \nVEHICLES: c_r_consulting_rent & _poseidonboats_",
       "permalink": "https://www.instagram.com/p/DbsILX2jB7R/",
       "image": "assets/ig/18114443983939344.jpg"
-    },
-    {
-      "id": "17972159301084194",
-      "type": "CAROUSEL_ALBUM",
-      "date": "2026-07-27T12:21:30+0000",
-      "caption": "PHILIP - COSTIERA AMALFITANA prod. ohhdavyx \nDIRECTED BY ME\n1AC Riccardo Santovito\nVFX defenvm",
-      "permalink": "https://www.instagram.com/p/DbS8-oJDJCI/",
-      "image": "assets/ig/17972159301084194.jpg"
     }
   ],
   "youtube": [],
   "views": {
     "EnIyi_trnuc": 28683902,
     "sHJ9Ov6MVjQ": 22945881,
-    "ia85JHozsP8": 9090011,
+    "ia85JHozsP8": 9106529,
     "Ui6Fvzbjbek": 8186541,
     "ejGwacs9oRE": 5678612,
     "KKJ6U8KR_LU": 5252301,
@@ -96,6 +96,6 @@
   },
   "igStatus": {
     "ok": true,
-    "lastOk": "2026-12-02"
+    "lastOk": "2026-12-03"
   }
 }

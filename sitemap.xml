@@ -2,195 +2,313 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>https://rsproduction.it/</loc>
-    <lastmod>2026-12-03</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
+    <lastmod>2026-11-27</lastmod>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/</loc>
+    <lastmod>2026-11-27</lastmod>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/produzione-videoclip/</loc>
+    <lastmod>2026-11-27</lastmod>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/riccardo-santovito/</loc>
+    <lastmod>2026-11-27</lastmod>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/kiane-silvio/</loc>
+    <lastmod>2026-11-27</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/QTJHE4pM_YI/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Silvio — Kiane</video:title>
-      <video:description>Videoclip di Kiane diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Silvio di Kiane (2026): videoclip diretto da Riccardo Santovito, produzione RSPRODUCTION.</video:description>
       <video:player_loc>https://www.youtube.com/embed/QTJHE4pM_YI</video:player_loc>
       <video:publication_date>2026-11-27T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/paris-boy-e-nto-descarada/</loc>
+    <lastmod>2026-10-29</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/hUhN_5MyDrE/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Descarada — Paris Boy &amp; Ntò</video:title>
-      <video:description>Videoclip di Paris Boy &amp; Ntò diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Descarada di Paris Boy &amp; Ntò (2026): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/hUhN_5MyDrE</video:player_loc>
       <video:publication_date>2026-10-29T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/malsho-torre-eiffel/</loc>
+    <lastmod>2026-10-23</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/FLRKbkcqgAQ/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Torre Eiffel — Malsho</video:title>
-      <video:description>Videoclip di Malsho diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Torre Eiffel di Malsho (2026): videoclip diretto da Riccardo Santovito, produzione RSPRODUCTION.</video:description>
       <video:player_loc>https://www.youtube.com/embed/FLRKbkcqgAQ</video:player_loc>
       <video:publication_date>2026-10-23T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/nto-feat-gue-agosto/</loc>
+    <lastmod>2026-08-05</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/cN3vDfgFXzY/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Agosto — Ntò feat. Guè</video:title>
-      <video:description>Videoclip di Ntò feat. Guè diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Agosto di Ntò feat. Guè (2026): videoclip diretto da Riccardo Santovito, produzione RSPRODUCTION.</video:description>
       <video:player_loc>https://www.youtube.com/embed/cN3vDfgFXzY</video:player_loc>
       <video:publication_date>2026-08-05T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/philip-costiera-amalfitana/</loc>
+    <lastmod>2026-07-27</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/MIuidAxjnrI/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Costiera Amalfitana — Philip</video:title>
-      <video:description>Videoclip di Philip diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Costiera Amalfitana di Philip (2026): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/MIuidAxjnrI</video:player_loc>
       <video:publication_date>2026-07-27T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/kiane-feat-yung-snapp-estevao/</loc>
+    <lastmod>2026-07-10</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/SQcXBhYtOGc/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Estevao — Kiane feat. Yung Snapp</video:title>
-      <video:description>Videoclip di Kiane feat. Yung Snapp diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Estevao di Kiane feat. Yung Snapp (2026): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/SQcXBhYtOGc</video:player_loc>
       <video:publication_date>2026-07-10T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/le-one-higashi-raffaella-fico/</loc>
+    <lastmod>2026-07-07</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/ejGwacs9oRE/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Raffaella Fico — Le One, Higashi</video:title>
-      <video:description>Videoclip di Le One, Higashi diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Raffaella Fico di Le One, Higashi (2026): videoclip diretto da Riccardo Santovito, produzione RSPRODUCTION.</video:description>
       <video:player_loc>https://www.youtube.com/embed/ejGwacs9oRE</video:player_loc>
       <video:publication_date>2026-07-07T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/yng-toto-feat-lil-yamme-bari-milano/</loc>
+    <lastmod>2026-05-18</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/YoapfJ-IGo0/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Bari Milano — Yng Toto feat. Lil Yamme</video:title>
-      <video:description>Videoclip di Yng Toto feat. Lil Yamme diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Bari Milano di Yng Toto feat. Lil Yamme (2026): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/YoapfJ-IGo0</video:player_loc>
       <video:publication_date>2026-05-18T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/benii-nicekidd-re4l-apeiron-0-2/</loc>
+    <lastmod>2026-05-15</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/r-m87uy1LWw/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Apeiron 0.2 — Benii, NiceKidd, Re4l</video:title>
-      <video:description>Videoclip di Benii, NiceKidd, Re4l diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Apeiron 0.2 di Benii, NiceKidd, Re4l (2026): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/r-m87uy1LWw</video:player_loc>
       <video:publication_date>2026-05-15T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/le-one-nicekidd-berlusconi/</loc>
+    <lastmod>2026-03-27</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/KKJ6U8KR_LU/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Berlusconi — Le One, NiceKidd</video:title>
-      <video:description>Videoclip di Le One, NiceKidd diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Berlusconi di Le One, NiceKidd (2026): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/KKJ6U8KR_LU</video:player_loc>
       <video:publication_date>2026-03-27T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/fishball-armando-castillo-exynos-bba/</loc>
+    <lastmod>2026-02-23</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/qQdqgv0TEc0/hqdefault.jpg</video:thumbnail_loc>
       <video:title>BBA — Fishball, Armando Castillo, Exynos</video:title>
-      <video:description>Videoclip di Fishball, Armando Castillo, Exynos diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>BBA di Fishball, Armando Castillo, Exynos (2026): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/qQdqgv0TEc0</video:player_loc>
       <video:publication_date>2026-02-23T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/emme-effe-rococo/</loc>
+    <lastmod>2025-12-12</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/oxqumcZoFhQ/hqdefault.jpg</video:thumbnail_loc>
       <video:title>ROCOCÒ — Emme Effe</video:title>
-      <video:description>Videoclip di Emme Effe: riprese di Riccardo Santovito (RSPRODUCTION).</video:description>
+      <video:description>ROCOCÒ di Emme Effe (2025): videoclip con le riprese di Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/oxqumcZoFhQ</video:player_loc>
       <video:publication_date>2025-12-12T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/le-one-nicekidd-diego/</loc>
+    <lastmod>2025-11-14</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/ia85JHozsP8/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Diego — Le One, NiceKidd</video:title>
-      <video:description>Videoclip di Le One, NiceKidd diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Diego di Le One, NiceKidd (2025): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/ia85JHozsP8</video:player_loc>
       <video:publication_date>2025-11-14T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/rue-diego-cugnom-psant/</loc>
+    <lastmod>2025-09-05</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/sxnnwNKpsL8/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Cugnom Psant — Rue Diego</video:title>
-      <video:description>Videoclip di Rue Diego diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Cugnom Psant di Rue Diego (2025): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/sxnnwNKpsL8</video:player_loc>
       <video:publication_date>2025-09-05T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/le-one-yamal/</loc>
+    <lastmod>2025-07-15</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/EnIyi_trnuc/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Yamal — Le One</video:title>
-      <video:description>Videoclip di Le One diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Yamal di Le One (2025): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/EnIyi_trnuc</video:player_loc>
       <video:publication_date>2025-07-15T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/ddm-giuro-a-me-stesso/</loc>
+    <lastmod>2025-04-01</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/8uM5JYsVvHg/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Giuro a me stesso — DDM</video:title>
-      <video:description>Videoclip di DDM diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Giuro a me stesso di DDM (2025): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/8uM5JYsVvHg</video:player_loc>
       <video:publication_date>2025-04-01T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/baby-gang-misere/</loc>
+    <lastmod>2025-01-10</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/ozNResFeyvQ/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Misère — Baby Gang</video:title>
-      <video:description>Videoclip di Baby Gang: Riccardo Santovito (RSPRODUCTION) come 2° assistente camera.</video:description>
+      <video:description>Misère di Baby Gang (2025): videoclip con Riccardo Santovito come 2° assistente camera.</video:description>
       <video:player_loc>https://www.youtube.com/embed/ozNResFeyvQ</video:player_loc>
       <video:publication_date>2025-01-10T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/frezza-vecchio-stampo-west-coast-freestyle/</loc>
+    <lastmod>2024-07-29</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/ROg24Q2ZuXQ/hqdefault.jpg</video:thumbnail_loc>
       <video:title>vecchio stampo / west coast Freestyle — FREZZA</video:title>
-      <video:description>Videoclip di FREZZA diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>vecchio stampo / west coast Freestyle di FREZZA (2024): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/ROg24Q2ZuXQ</video:player_loc>
       <video:publication_date>2024-07-29T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/a-nissa-e-kilimoney-cocaina/</loc>
+    <lastmod>2024-06-07</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/6QouqvSUd9M/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Cocaina — A-Nissa &amp; Kilimoney</video:title>
-      <video:description>Videoclip di A-Nissa &amp; Kilimoney diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Cocaina di A-Nissa &amp; Kilimoney (2024): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/6QouqvSUd9M</video:player_loc>
       <video:publication_date>2024-06-07T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/baby-gang-feat-geolier-miez-a-via/</loc>
+    <lastmod>2024-04-27</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/sHJ9Ov6MVjQ/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Miez a Via — Baby Gang feat. Geolier</video:title>
-      <video:description>Videoclip di Baby Gang feat. Geolier co-diretto da Riccardo Santovito (RSPRODUCTION).</video:description>
+      <video:description>Miez a Via di Baby Gang feat. Geolier (2024): videoclip co-diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/sHJ9Ov6MVjQ</video:player_loc>
       <video:publication_date>2024-04-27T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/francesco-da-vinci-mamma-mia-remix/</loc>
+    <lastmod>2024-04-02</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/mNsV4RZtUvw/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Mamma Mia Remix — Francesco Da Vinci</video:title>
-      <video:description>Videoclip di Francesco Da Vinci: riprese di Riccardo Santovito (RSPRODUCTION).</video:description>
+      <video:description>Mamma Mia Remix di Francesco Da Vinci (2024): videoclip con le riprese di Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/mNsV4RZtUvw</video:player_loc>
       <video:publication_date>2024-04-02T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/badman-shooter/</loc>
+    <lastmod>2023-12-08</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/uL6YEj8RL2g/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Shooter — Badman</video:title>
-      <video:description>Videoclip di Badman diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Shooter di Badman (2023): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/uL6YEj8RL2g</video:player_loc>
       <video:publication_date>2023-12-08T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/neves17-ieri-oggi-e-domani/</loc>
+    <lastmod>2023-11-10</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/6Lf0nrUj_VE/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Ieri, Oggi e Domani — Neves17</video:title>
-      <video:description>Videoclip di Neves17 diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Ieri, Oggi e Domani di Neves17 (2023): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/6Lf0nrUj_VE</video:player_loc>
       <video:publication_date>2023-11-10T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/gelo-indelebile/</loc>
+    <lastmod>2023-09-08</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/p0yBMgehkUk/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Indelebile — Gelo</video:title>
-      <video:description>Videoclip di Gelo: riprese di Riccardo Santovito (RSPRODUCTION).</video:description>
+      <video:description>Indelebile di Gelo (2023): videoclip con le riprese di Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/p0yBMgehkUk</video:player_loc>
       <video:publication_date>2023-09-08T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/baby-gang-feat-slf-napoletano-rmx/</loc>
+    <lastmod>2023-08-04</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/Ui6Fvzbjbek/hqdefault.jpg</video:thumbnail_loc>
       <video:title>Napoletano RMX — Baby Gang feat. SLF</video:title>
-      <video:description>Videoclip di Baby Gang feat. SLF diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>Napoletano RMX di Baby Gang feat. SLF (2023): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/Ui6Fvzbjbek</video:player_loc>
       <video:publication_date>2023-08-04T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/mv-killa-makai/</loc>
+    <lastmod>2023-07-20</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/Hyum5PzXOtc/hqdefault.jpg</video:thumbnail_loc>
       <video:title>MAKAI — MV Killa</video:title>
-      <video:description>Videoclip di MV Killa diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:description>MAKAI di MV Killa (2023): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/Hyum5PzXOtc</video:player_loc>
       <video:publication_date>2023-07-20T12:00:00+01:00</video:publication_date>
     </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/gelo-l-ultima-notte/</loc>
+    <lastmod>2022-12-15</lastmod>
     <video:video>
       <video:thumbnail_loc>https://i.ytimg.com/vi/i0zQSFwy7Rc/hqdefault.jpg</video:thumbnail_loc>
-      <video:title>L'Ultima Notte — Gelo</video:title>
-      <video:description>Videoclip di Gelo diretto da Riccardo Santovito, prodotto da RSPRODUCTION.</video:description>
+      <video:title>L&#39;Ultima Notte — Gelo</video:title>
+      <video:description>L&#39;Ultima Notte di Gelo (2022): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/i0zQSFwy7Rc</video:player_loc>
       <video:publication_date>2022-12-15T12:00:00+01:00</video:publication_date>
     </video:video>

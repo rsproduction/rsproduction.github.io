@@ -47,7 +47,7 @@ jobs:
         run: |
           git config user.name "rs-sync-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data assets/ig index.html sitemap.xml robots.txt
+          git add -A data assets/ig index.html sitemap.xml robots.txt lavori produzione-videoclip riccardo-santovito
           if ! git diff --cached --quiet; then
             git commit -m "Sync giornaliero $(date +%F)"
             for i in 1 2 3; do git pull --rebase --autostash origin main && git push && break; sleep 5; done

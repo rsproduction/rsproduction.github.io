@@ -102,7 +102,7 @@ const page = ({ path, title, desc, image = U + "assets/og.jpg", type = "website"
 <body class="pg">
   <header class="pg__top">
     <a href="/" aria-label="RSPRODUCTION — home"><img src="/assets/logo-white.png" alt="RSPRODUCTION" width="64" /></a>
-    <nav><a href="/lavori/">Lavori</a><a href="/produzione-videoclip/">Videoclip</a><a href="/riccardo-santovito/">Il regista</a><a class="pg__cta" href="/#contact">Contattami</a></nav>
+    <nav><a href="/lavori/">Lavori</a><a href="/produzione-videoclip/">Videoclip</a><a href="/riccardo-santovito/">Il regista</a><a class="pg__cta" href="/#contact">Contattaci</a></nav>
   </header>
   <main class="pg__main">
 ${body}

@@ -334,7 +334,9 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 @keyframes wipeIn { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
 @keyframes wipeInRev { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes leave { to { transform: scale(.9) translateX(calc(var(--dir, 1) * -5%)); filter: brightness(.25) blur(2px); } }
-.reel__layer.is-live img { opacity: 0; transition: opacity .8s ease; }
+/* la copertina resta finché il video non è davvero visibile (niente schermo nero mentre YouTube carica) */
+.reel__layer img { transition: opacity .8s ease; }
+.reel__layer:has(.vid.is-on) img { opacity: 0; }
 .reel__layer img { width: 100%; height: 100%; object-fit: cover; animation: kenburns 14s ease-out both; }
 @keyframes kenburns { from { transform: scale(1.12) translate(1.5%, 1%); } to { transform: scale(1.02) translate(0, 0); } }
 .reel__ph { position: absolute; inset: 0; display: grid; place-items: center; font: 400 clamp(40px, 6vw, 90px)/1 var(--display); text-transform: uppercase; color: #2a2a30; background: linear-gradient(150deg, #18181c, #0a0a0c); }
@@ -390,9 +392,11 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .reel__info.is-swap > *:nth-child(4) { animation-delay: .22s; }
 .reel__info.is-swap > *:nth-child(5) { animation-delay: .3s; }
 @keyframes infoIn { to { opacity: 1; transform: none; } }
-.reel__meta { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
-.reel__title { font: 400 clamp(44px, 6.5vw, 108px)/.92 var(--display); text-transform: uppercase; margin-top: 8px; }
-.reel__artist { font-size: clamp(16px, 1.5vw, 20px); color: #e2e0db; margin-top: 8px; }
+/* crediti da titoli di film, a due toni: artista piccolo · TITOLO bianco · "Regia Riccardo Santovito" in grigio */
+.reel__artist { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: #b9b7b1; }
+.reel__title { font: 400 clamp(44px, 6.5vw, 108px)/.92 var(--display); text-transform: uppercase; margin-top: 8px; color: #fff; }
+.reel__meta { font-size: clamp(13px, 1.2vw, 15px); color: var(--muted); margin-top: 10px; }
+.reel__meta b { font-weight: 500; color: #d6d4ce; }
 .reel__views { font-size: 13px; color: var(--muted); margin-top: 4px; min-height: 1em; }
 .reel__play { display: inline-block; margin-top: 18px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; padding: 10px 18px; border-radius: 999px; background: rgba(255,255,255,.12); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background .25s, color .25s; }
 .reel__screen:hover .reel__play { background: var(--accent); color: #0b0b0b; }
@@ -413,6 +417,11 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .reel__strip::-webkit-scrollbar { display: none; }
 .frame { position: relative; flex: 0 0 clamp(150px, 15vw, 210px); aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: #111; scroll-snap-align: center; opacity: .45; filter: grayscale(.6); transition: opacity .35s, filter .35s, transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s; }
 .frame img { width: 100%; height: 100%; object-fit: cover; }
+/* miniatura attiva: sfoglia tre fotogrammi del video */
+.frame__flip { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; }
+.frame__flip.is-ready { opacity: 1; }
+.frame__flip img { position: absolute; inset: 0; opacity: 0; transform: scale(1.12); transition: opacity .35s; }
+.frame__flip img.is-on { opacity: 1; }
 .frame:hover { opacity: .85; filter: none; transform: translateY(-3px); }
 .frame.is-on { opacity: 1; filter: none; box-shadow: 0 0 0 2px var(--accent); transform: translateY(-3px); }
 .frame__ph { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; font: 400 15px/1 var(--display); text-transform: uppercase; background: linear-gradient(150deg, #1d1d22, #0c0c0e); }
@@ -420,7 +429,8 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .frame__t { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 6px; font: 400 14px/1.05 var(--display); text-transform: uppercase; text-align: left; background: linear-gradient(transparent, rgba(0,0,0,.85)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 640px) {
-  .reel__screen { aspect-ratio: 4/5; min-height: 0; max-height: 72svh; border-radius: 16px; }
+  /* telefono: lo schermo dei lavori arriva fino ai bordi, come al cinema */
+  .reel__screen { aspect-ratio: 4/5; min-height: 0; max-height: 72svh; border-radius: 0; margin-inline: calc(-1 * var(--pad)); }
   .reel__info { right: 20px; }
   .reel__title { font-size: 46px; }
   .reel__nav { display: none; }

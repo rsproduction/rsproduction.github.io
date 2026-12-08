@@ -175,6 +175,24 @@
     $$("img", strip).forEach(fixThumb);
   };
 
+  // miniatura attiva "in movimento": sfoglia i fotogrammi che YouTube estrae dal video (25%, 50%, 75%)
+  let flipTimer;
+  const flip = (w) => {
+    clearInterval(flipTimer);
+    $$(".frame__flip", strip).forEach((e) => e.remove());
+    const f = $(`.frame[data-i="${idx}"]`, strip);
+    if (!f || !w.youtube || reduced) return;
+    const box = document.createElement("span"); box.className = "frame__flip"; box.setAttribute("aria-hidden", "true");
+    box.innerHTML = [1, 2, 3].map((n) => `<img src="https://i.ytimg.com/vi/${encodeURIComponent(w.youtube)}/hq${n}.jpg" alt="" />`).join("");
+    f.insertBefore(box, $(".frame__n", f));
+    const imgs = $$("img", box); let k = 0;
+    const step = () => { imgs.forEach((im, j) => im.classList.toggle("is-on", j === k)); k = (k + 1) % imgs.length; };
+    Promise.all(imgs.map((im) => im.decode ? im.decode().catch(() => {}) : null)).then(() => {
+      if (!box.isConnected) return;
+      if (imgs.some((im) => !im.naturalWidth || im.naturalWidth <= 120)) return box.remove(); // fotogrammi non disponibili: resta la copertina
+      step(); box.classList.add("is-ready"); flipTimer = setInterval(step, 900);
+    });
+  };
   const credLabel = (w) => w.credit || (w.credits?.[0]?.[0] === "Co-regia" ? "Co-regia" : "Regia");
   const setSound = (on) => { soundOn = on; soundBtn.setAttribute("aria-pressed", on); reel.classList.toggle("has-sound", on); };
   // se il browser blocca l'audio, il video non si ferma: riparte muto e il pulsante torna su "off"
@@ -217,7 +235,9 @@
     // testi: il titolo sale lettera per lettera, il numero gigante cambia
     const info = $("#reelInfo");
     info.classList.remove("is-swap"); void info.offsetWidth; info.classList.add("is-swap");
-    $("#reelMeta").textContent = `${credLabel(w)} · ${w.year}${w.ig ? " · Instagram" : ""}`;
+    // crediti come nei titoli di un film: artista piccolo, TITOLO grande, "Regia Riccardo Santovito" in grigio
+    const lab = credLabel(w), directed = lab === "Regia" || lab === "Co-regia";
+    $("#reelMeta").innerHTML = `${esc(lab)}${directed ? " <b>Riccardo Santovito</b>" : ""} · ${esc(w.year)}${w.ig ? " · Instagram" : ""}`;
     $("#reelTitle").innerHTML = chars(w.title);
     $("#reelArtist").textContent = w.artist;
     $("#reelViews").textContent = w.views >= 1e5 ? `${fmt(w.views)} visualizzazioni` : "";
@@ -226,6 +246,7 @@
     soundBtn.hidden = !w.youtube || reduced;
     // pellicola
     $$(".frame", strip).forEach((f, k) => f.classList.toggle("is-on", k === idx));
+    flip(w);
     const f = $(`.frame[data-i="${idx}"]`, strip);
     if (f) strip.scrollTo({ left: f.offsetLeft - strip.clientWidth / 2 + f.clientWidth / 2, behavior: reduced ? "auto" : "smooth" });
     restartProgress();

@@ -31,10 +31,11 @@ Deno.serve(async (req) => {
       url: `./#c-${a.id}`,
     });
   } else {
-    const { data: b } = await sb.from("briefs").select("id, type, who, contact_name, budget").eq("id", id).single();
+    const { data: b } = await sb.from("briefs").select("id, type, who, contact_name, budget, answers").eq("id", id).single();
     if (!b) return new Response("not found", { status: 404 });
+    const voice = (b.answers ?? []).some((r: unknown[]) => String(r?.[1] ?? "").includes("/vocali/"));
     message = JSON.stringify({
-      title: `Nuovo brief · ${b.type}`,
+      title: `${voice ? "🎙 Nuovo brief con vocale" : "Nuovo brief"} · ${b.type}`,
       body: `${b.who} — ${b.contact_name}${b.budget ? ` · ${b.budget}` : ""}`,
       url: `./#${b.id}`,
     });

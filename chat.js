@@ -19,14 +19,14 @@
       options: ["Videoclip", "Visual / lyric video", "Fashion film", "Spot / campagna", "Contenuti social", "Shooting foto", "Altro"] },
     { id: "who", label: "Artista / brand", type: "text", placeholder: "Es. nome d'arte, band, brand…",
       ask: (a) => isMusic(a) ? "Grande. Per quale artista?" : "Perfetto. Per quale brand o progetto?" },
-    { id: "story", label: "Di cosa parla", type: "text", long: true, placeholder: "Il tema, l'emozione, cosa racconta…",
+    { id: "story", label: "Di cosa parla", type: "text", long: true, voice: true, placeholder: "Il tema, l'emozione, cosa racconta…",
       ask: (a) => isMusic(a) ? "Di cosa parla il pezzo? Raccontami il tema e l'atmosfera, anche in due righe." : "Raccontami il brand e cosa deve comunicare questo progetto." },
     { id: "track", label: "Brano", type: "track", when: isMusic,
       ask: () => "Mandami il brano: incolla un link (WeTransfer, Drive, SoundCloud, YouTube privato…)" + (SITE.upload ? " oppure caricalo qui." : ".") },
     { id: "idea", label: "Idea", type: "chips",
       ask: () => "Hai già un'idea per il video o vuoi che sia il nostro regista, Riccardo Santovito, a proporti un concept?",
       options: ["Ho un'idea precisa", "Ho qualche spunto", "Proponete voi"] },
-    { id: "ideaText", label: "Dettagli idea", type: "text", long: true, placeholder: "Scene, mood, location, personaggi…",
+    { id: "ideaText", label: "Dettagli idea", type: "text", long: true, voice: true, placeholder: "Scene, mood, location, personaggi…",
       when: (a) => a.idea !== "Proponete voi",
       ask: (a) => a.idea === "Ho un'idea precisa" ? "Raccontamela: più dettagli mi dai, meglio è." : "Dimmi gli spunti che hai, anche sparsi." },
     { id: "refs", label: "Reference", type: "chips",
@@ -48,7 +48,7 @@
     { id: "budget", label: "Budget", type: "chips",
       ask: () => "Che budget hai in mente? Serve solo a proporti la soluzione giusta.",
       options: ["Fino a 750 €", "750 – 1.500 €", "1.500 – 3.000 €", "Oltre 3.000 €", "Da definire insieme"] },
-    { id: "extra", label: "Altro", type: "text", long: true, optional: true, placeholder: "Scrivi qui, oppure salta",
+    { id: "extra", label: "Altro", type: "text", long: true, voice: true, optional: true, placeholder: "Scrivi qui, oppure salta",
       ask: () => "C'è altro che dovremmo sapere? Vincoli, idee, persone coinvolte…" },
     { id: "contact", label: "Contatti", type: "contact",
       ask: () => "Ultima cosa: come ti ricontattiamo?" },
@@ -116,8 +116,119 @@
     f.onsubmit = (e) => { e.preventDefault(); const v = input.value.trim(); if (!v && !step.optional) return input.focus(); answer(step, v, v || "Niente da aggiungere"); };
     if (step.long) input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } });
     controls.appendChild(f);
-    if (step.optional) { const skip = el("button", "chip chip--ghost", "Salta"); skip.type = "button"; skip.onclick = () => answer(step, "", "Niente da aggiungere"); controls.appendChild(skip); }
-    input.focus({ preventScroll: true });
+    const row = el("div", "chips");
+    if (step.voice && canRecord) {
+      const mic = el("button", "chip chip--mic"); mic.type = "button";
+      mic.innerHTML = '<span class="mic-ico" aria-hidden="true"></span>Mandaci un vocale';
+      mic.onclick = () => recordVoice(step);
+      row.appendChild(mic);
+    }
+    if (step.optional) { const skip = el("button", "chip chip--ghost", "Salta"); skip.type = "button"; skip.onclick = () => answer(step, "", "Niente da aggiungere"); row.appendChild(skip); }
+    if (row.children.length) controls.appendChild(row);
+    if (!(step.voice && canRecord && matchMedia("(pointer: coarse)").matches)) input.focus({ preventScroll: true });
+  };
+
+  // ── Vocale: registra dal microfono, riascolta, carica su Supabase Storage (bucket "vocali")
+  const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder && SITE.supabase?.url);
+  const MAX_SEC = 180;
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  const pickMime = () => ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+
+  const recordVoice = async (step) => {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch {
+      clear();
+      bubble("Non riesco ad accedere al microfono (controlla i permessi del browser). Nessun problema: scrivilo pure qui.");
+      return renderText(step);
+    }
+    clear();
+    const mime = pickMime();
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const chunks = []; let cancelled = false; const t0 = Date.now();
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+
+    const box = el("div", "voice voice--rec");
+    const dot = el("span", "voice__dot"); const time = el("span", "voice__time", "0:00");
+    const hint = el("span", "voice__hint", "Sto registrando… racconta pure con calma");
+    const bars = el("span", "voice__bars"); for (let i = 0; i < 24; i++) bars.appendChild(el("i"));
+    const stop = el("button", "chat__send", "Fatto"); stop.type = "button";
+    const cancel = el("button", "chip chip--ghost", "Annulla"); cancel.type = "button";
+    const top = el("div", "voice__top"); top.append(dot, time, hint);
+    const acts = el("div", "voice__acts"); acts.append(cancel, stop);
+    box.append(top, bars, acts); controls.appendChild(box);
+
+    // barre che si muovono con la voce
+    let raf, ctx;
+    try {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const an = ctx.createAnalyser(); an.fftSize = 64; ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Uint8Array(an.frequencyBinCount);
+      const draw = () => { an.getByteFrequencyData(buf); [...bars.children].forEach((b, i) => { b.style.transform = `scaleY(${0.12 + (buf[i % buf.length] / 255) * 0.88})`; }); raf = requestAnimationFrame(draw); };
+      draw();
+    } catch {}
+    const timer = setInterval(() => { const s = (Date.now() - t0) / 1000; time.textContent = mmss(s); if (s >= MAX_SEC) rec.state === "recording" && rec.stop(); }, 250);
+
+    const done = new Promise((res) => { rec.onstop = res; });
+    stop.onclick = () => rec.state === "recording" && rec.stop();
+    cancel.onclick = () => { cancelled = true; rec.state === "recording" && rec.stop(); };
+    rec.start(1000);
+    window.rsTrack?.("voice_start", step.id);
+    await done;
+    clearInterval(timer); cancelAnimationFrame(raf); ctx?.close?.(); stream.getTracks().forEach((t) => t.stop());
+    const sec = Math.round((Date.now() - t0) / 1000);
+    clear();
+    if (cancelled) return renderText(step);
+    if (sec < 2 || !chunks.length) { bubble("Il vocale è troppo corto, riprova (tienilo almeno un paio di secondi)."); return renderText(step); }
+    reviewVoice(step, new Blob(chunks, { type: (rec.mimeType || mime || "audio/webm").split(";")[0] }), sec);
+  };
+
+  const reviewVoice = (step, blob, sec) => {
+    const url = URL.createObjectURL(blob);
+    const box = el("div", "voice");
+    const audio = el("audio"); audio.controls = true; audio.src = url; audio.preload = "metadata";
+    const send = el("button", "chat__send", `Invia vocale · ${mmss(sec)}`); send.type = "button";
+    const redo = el("button", "chip chip--ghost", "Rifallo"); redo.type = "button";
+    const write = el("button", "chip chip--ghost", "Preferisco scrivere"); write.type = "button";
+    const acts = el("div", "voice__acts"); acts.append(redo, write, send);
+    box.append(audio, acts); controls.appendChild(box);
+    redo.onclick = () => { URL.revokeObjectURL(url); recordVoice(step); };
+    write.onclick = () => { URL.revokeObjectURL(url); clear(); renderText(step); };
+    send.onclick = () => uploadVoice(step, blob, sec, url);
+  };
+
+  const uploadVoice = (step, blob, sec, localUrl) => {
+    clear();
+    const cfg = SITE.supabase;
+    const ext = { "audio/mp4": "m4a", "audio/ogg": "ogg" }[blob.type] || "webm";
+    const path = `${crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(16) + Math.random().toString(16).slice(2)}.${ext}`;
+    const box = el("div", "upload");
+    const bar = el("div", "upload__bar"); const fill = el("i"); bar.appendChild(fill);
+    box.append(el("span", "upload__name", "Invio del vocale…"), bar); controls.appendChild(box);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${cfg.url}/storage/v1/object/vocali/${path}`);
+    xhr.setRequestHeader("apikey", cfg.anonKey);
+    xhr.setRequestHeader("Authorization", `Bearer ${cfg.anonKey}`);
+    xhr.setRequestHeader("Content-Type", blob.type || "audio/webm");
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) fill.style.width = (e.loaded / e.total) * 100 + "%"; };
+    xhr.onload = () => {
+      if (xhr.status < 300) {
+        window.rsTrack?.("voice_sent", step.id);
+        const v = { voice: `${cfg.url}/storage/v1/object/public/vocali/${path}`, sec };
+        answers[step.id] = v; history.push(step.id);
+        const b = el("div", "msg msg--me msg--voice");
+        const a = el("audio"); a.controls = true; a.src = localUrl; a.preload = "metadata";
+        b.append(el("span", "", `🎙 Vocale · ${mmss(sec)}`), a);
+        log.appendChild(b); scroll();
+        clear(); next();
+      } else {
+        clear(); bubble("Il vocale non è partito, colpa della connessione. Riprova oppure scrivilo qui.");
+        reviewVoice(step, blob, sec);
+      }
+    };
+    xhr.onerror = () => { clear(); bubble("Il vocale non è partito, colpa della connessione. Riprova oppure scrivilo qui."); reviewVoice(step, blob, sec); };
+    xhr.send(blob);
   };
 
   const renderTrack = (step) => {
@@ -184,13 +295,15 @@
   };
 
   // ── Riepilogo + invio
-  const rows = () => STEPS.filter((s) => answers[s.id] !== undefined && s.type !== "contact").map((s) => [s.label, Array.isArray(answers[s.id]) ? answers[s.id].join(", ") : answers[s.id] || "—"]);
+  // full = true: per il brief inviato (con il link al vocale); false: per il riepilogo in chat
+  const show = (v, full) => v?.voice ? (full ? `🎙 Vocale (${mmss(v.sec)}) — ascolta: ${v.voice}` : `🎙 Vocale · ${mmss(v.sec)}`) : Array.isArray(v) ? v.join(", ") : v || "—";
+  const rows = (full = true) => STEPS.filter((s) => answers[s.id] !== undefined && s.type !== "contact").map((s) => [s.label, show(answers[s.id], full)]);
 
   const summary = async () => {
     await typing();
     bubble("Perfetto, ecco il riepilogo. Controlla e invialo.");
     const card = el("div", "summary");
-    rows().forEach(([k, v]) => { const r = el("div", "summary__row"); r.append(el("span", "", k), el("b", "", v)); card.appendChild(r); });
+    rows(false).forEach(([k, v]) => { const r = el("div", "summary__row"); r.append(el("span", "", k), el("b", "", v)); card.appendChild(r); });
     log.appendChild(card); scroll();
     const send = el("button", "chat__send chat__send--big", "Invia a RSPRODUCTION"); send.type = "button";
     const edit = el("button", "chip chip--ghost", "Ricomincia"); edit.type = "button"; edit.onclick = start;
@@ -202,7 +315,7 @@
     btn.disabled = true; btn.textContent = "Invio in corso…";
     const c = answers.contact;
     const payload = {
-      _subject: `Nuovo progetto: ${answers.type} — ${answers.who}`,
+      _subject: `Nuovo progetto: ${answers.type} — ${answers.who}${STEPS.some((s) => answers[s.id]?.voice) ? " 🎙 con vocale" : ""}`,
       _template: "table",
       _captcha: "false",
       _replyto: c.email,

@@ -10,6 +10,15 @@ const show = (id) => {
 const toast = (t) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const linkify = (s) => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+// vocali registrati dalla chat del sito (Supabase Storage, bucket "vocali")
+const VOICE_RE = /(https:\/\/[^\s<]+\/storage\/v1\/object\/public\/vocali\/[0-9a-f-]+\.(?:m4a|webm|ogg))/i;
+const hasVoice = (b) => (b.answers || []).some(([, v]) => VOICE_RE.test(String(v)));
+const answerHtml = (v) => {
+  const m = String(v).match(VOICE_RE);
+  if (!m) return linkify(v);
+  const len = (String(v).match(/\((\d+:\d{2})\)/) || [])[1];
+  return `<span class="voice-ans"><span class="voice-ans__label">🎙 Vocale${len ? " · " + len : ""}</span><audio controls preload="metadata" src="${esc(m[1])}"></audio><a href="${esc(m[1])}" target="_blank" rel="noopener" download>Scarica</a></span>`;
+};
 const when = (d) => {
   const dt = new Date(d), diff = (Date.now() - dt) / 36e5;
   if (diff < 1) return Math.max(1, Math.round(diff * 60)) + " min fa";
@@ -89,7 +98,7 @@ function render() {
   const list = briefs.filter(TABS.find(([k]) => k === filter)[2]);
   $("#cards").innerHTML = list.map((b) => `
     <li><button class="card ${b.status === "nuovo" ? "is-new" : ""}" data-id="${b.id}">
-      <div class="card__row"><span class="card__who">${esc(b.who)}</span><span class="pill pill--${b.status}">${statusLabel(b.status)}</span></div>
+      <div class="card__row"><span class="card__who">${hasVoice(b) ? '<span class="card__voice" title="Contiene un vocale">🎙</span>' : ""}${esc(b.who)}</span><span class="pill pill--${b.status}">${statusLabel(b.status)}</span></div>
       <div class="card__meta">${esc(b.type)} · ${esc(b.contact_name)}${b.budget ? " · " + esc(b.budget) : ""}</div>
       <div class="card__meta">${when(b.created_at)}</div>
     </button></li>`).join("");
@@ -135,7 +144,7 @@ function openDetail(id) {
     b.instagram && `<a href="https://instagram.com/${esc(b.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener"><span>📷</span>Instagram</a>`,
   ].filter(Boolean).join("");
   $("#dStatus").innerHTML = STATUSES.map(([k, l]) => `<button data-s="${k}" class="${k === b.status ? "is-on" : ""}">${l}</button>`).join("");
-  $("#dAnswers").innerHTML = (b.answers || []).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${linkify(v)}</dd></div>`).join("");
+  $("#dAnswers").innerHTML = (b.answers || []).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${answerHtml(v)}</dd></div>`).join("");
   $("#dNotes").value = b.notes || "";
   $("#saved").textContent = "";
   // aperto = letto: da "nuovo" passa a "in trattativa" solo se lo scegli tu

@@ -242,6 +242,12 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .player__info p { color: var(--muted); }
 .player__credits { display: grid; grid-template-columns: auto auto; gap: 4px 18px; font-size: 13px; }
 .player__credits dt { color: var(--muted); }
+/* Video verticali (Instagram): su schermi larghi titolo e crediti stanno a fianco del video; sul telefono si scorre */
+.player[open]:has(.player__frame.is-vertical) { overflow-y: auto; }
+@media (min-width: 900px) {
+  .player[open]:has(.player__frame.is-vertical) { display: grid; grid-template-columns: auto minmax(0, 380px); gap: 40px; align-items: end; justify-content: center; }
+  .player:has(.player__frame.is-vertical) .player__info { flex-direction: column; margin-top: 0; }
+}
 
 /* ── RESPONSIVE */
 @media (max-width: 1000px) {

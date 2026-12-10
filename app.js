@@ -414,7 +414,7 @@
     if (w.ig) {
       const embed = w.ig.replace(/\/?(\?.*)?$/, "/") + "embed";
       return open(`<iframe src="${esc(embed)}" title="${esc(w.title)}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`,
-        `<div><h3>${esc(w.title)}</h3><p>${esc(w.artist)} · ${new Date(w.date).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" })}</p></div><a class="muted" href="${esc(w.ig)}" target="_blank" rel="noopener">Apri su Instagram ↗</a>`, true);
+        `<div><h3>${esc(w.title)}</h3><p>${esc(w.artist)} · ${new Date(w.date).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" })}</p>${(w.credits || []).length ? `<dl class="player__credits">${w.credits.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}</div><a class="muted" href="${esc(w.ig)}" target="_blank" rel="noopener">Apri su Instagram ↗</a>`, true);
     }
     open(`<iframe src="https://www.youtube-nocookie.com/embed/${w.youtube}?autoplay=1&rel=0&modestbranding=1" title="${esc(w.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`,
       `<div><h3>${esc(w.title)}</h3><p>${esc(w.artist)} · ${w.year}${w.views >= 1e5 ? " · " + fmt(w.views) + " visualizzazioni" : ""}</p></div>

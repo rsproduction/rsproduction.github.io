@@ -598,7 +598,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const timed = (l) => l.unit === "giorno" || l.unit === "ora";
 const lineTot = (l) => r2((+l.price || 0) * (+l.qty || 0) * (timed(l) ? (+l.days || 0) : 1));
 const QSET0 = {
-  companyName: "RSPRODUCTION", tagline: "Casa di produzione · Milano — Napoli", address: "", vatNumber: "", taxCode: "",
+  companyName: "RSPRODUCTION", tagline: "Casa di produzione", address: "", vatNumber: "", taxCode: "",
   email: "info@rsproduction.it", phone: "", website: "rsproduction.it", iban: "",
   deposit: 50, revisions: 2, urgency: 25, validity: 30,
   delivery: "7–14 giorni lavorativi dalla data di ripresa",

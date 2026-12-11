@@ -166,9 +166,9 @@
   // Poi sale di una visualizzazione alla volta al ritmo reale, e ogni minuto si riallinea al dato di YouTube.
   const statEl = $("#statViews");
   const sumViews = () => WORKS.reduce((s, w) => s + (w.views || 0), 0);
-  // in migliaia (85.841K): il numero cambia solo quando si aggiunge un migliaio, con un breve lampo
+  // in milioni con 3 decimali (106,216M): cambia a ogni migliaio di views in più, con un breve lampo
   const paint = (n) => {
-    const txt = Math.floor(n / 1000).toLocaleString("it-IT") + "K";
+    const txt = (Math.floor(n / 1000) / 1000).toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + "M";
     if (statEl.textContent === txt) return;
     const first = !statEl.classList.contains("is-on");
     statEl.textContent = txt;

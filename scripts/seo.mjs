@@ -34,7 +34,7 @@ const ROLE = { "Regia": "diretto da Riccardo Santovito", "Co-regia": "co-diretto
 const roleText = (w) => `${w.title} di ${w.artist} (${w.year}): videoclip ${ROLE[w.role] || `con Riccardo Santovito come ${String(w.role).toLowerCase()}`}${w.produced ? ", produzione RSPRODUCTION" : ""}.`;
 const mln = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "").replace(".", ",") + " milioni di" : n.toLocaleString("it-IT"));
 const dateIt = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
-const totalM = Math.floor(works.filter((w) => w.directed).reduce((s, w) => s + w.views, 0) / 1e6);
+const totalM = Math.floor(works.reduce((s, w) => s + w.views, 0) / 1e6); // tutti i video, anche con un altro ruolo
 
 // miniatura più grande realmente disponibile
 await Promise.all(works.map(async (w) => {
@@ -186,7 +186,7 @@ page({
   body: `    <p class="pg__crumb"><a href="/">RSPRODUCTION</a></p>
     <h1>Riccardo Santovito</h1>
     <p class="pg__sub">Regista di videoclip, fondatore di RSPRODUCTION</p>
-    <p class="lead">Lavora tra Milano e Napoli. Ha diretto o co-diretto ${top.length} dei videoclip presenti su questo sito, con ${esc(artistsDir.slice(0, 8).join(", "))} e altri artisti, per oltre ${totalM} milioni di visualizzazioni su YouTube.</p>
+    <p class="lead">Lavora tra Milano e Napoli. Ha diretto o co-diretto ${top.length} dei videoclip presenti su questo sito, con ${esc(artistsDir.slice(0, 8).join(", "))} e altri artisti. I video a cui ha lavorato superano i ${totalM} milioni di visualizzazioni su YouTube.</p>
     <h2>Regia e co-regia</h2>
     ${grid([...top].sort((a, b) => b.day.localeCompare(a.day)))}
     ${works.some((w) => !w.directed) ? `<h2>Altri ruoli</h2>\n    ${grid(works.filter((w) => !w.directed))}` : ""}

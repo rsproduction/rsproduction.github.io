@@ -10,7 +10,7 @@ window.SITE = {
   role: "Regista",
   email: "info.rsproduction.gfv@gmail.com",
   instagram: "https://www.instagram.com/_rsproduction_/",
-  totalViewsLabel: "80M+",
+  totalViewsLabel: "100M+",
   // I post Instagram pubblicati da questa data in poi entrano da soli nella griglia Lavori
   autoSince: "2026-12-01",
   cities: "Milano — Napoli",

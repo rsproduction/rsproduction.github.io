@@ -85,6 +85,8 @@ h2 { font: 400 clamp(48px, 7vw, 104px)/.95 var(--display); text-transform: upper
 .hero__stat strong { font: 400 clamp(40px, 5vw, 64px)/1 var(--display); color: var(--accent); letter-spacing: 0; margin-right: 10px; vertical-align: -6px; }
 .hero__stat strong { display: block; width: max-content; margin: 0 0 8px; vertical-align: 0; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .5s ease; }
 .hero__stat strong.is-on { opacity: 1; }
+.hero__stat strong.is-bump { animation: statBump .6s ease; }
+@keyframes statBump { 0% { color: #fff; transform: translateY(-3px); } 100% { color: var(--accent); transform: none; } }
 .hero__live { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; color: #d6d4cf; }
 .hero__live i { width: 7px; height: 7px; border-radius: 50%; background: #e33; animation: rec 1.4s steps(1) infinite; }
 .hero__stage .vid, .hero__stage .vid.is-on { transition: opacity .12s linear; }

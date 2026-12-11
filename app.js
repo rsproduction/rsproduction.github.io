@@ -166,7 +166,14 @@
   // Poi sale di una visualizzazione alla volta al ritmo reale, e ogni minuto si riallinea al dato di YouTube.
   const statEl = $("#statViews");
   const sumViews = () => WORKS.filter((w) => !w.credit).reduce((s, w) => s + (w.views || 0), 0);
-  const paint = (n) => { statEl.textContent = Math.floor(n).toLocaleString("it-IT"); };
+  // in migliaia (85.841K): il numero cambia solo quando si aggiunge un migliaio, con un breve lampo
+  const paint = (n) => {
+    const txt = Math.floor(n / 1000).toLocaleString("it-IT") + "K";
+    if (statEl.textContent === txt) return;
+    const first = !statEl.classList.contains("is-on");
+    statEl.textContent = txt;
+    if (!first && !reduced) { statEl.classList.remove("is-bump"); void statEl.offsetWidth; statEl.classList.add("is-bump"); }
+  };
   const feedAt = Date.parse(feed.updated || "") || 0;
   let shown = 0, actual = 0, rate = 0, lastN = 0, lastT = 0, tickT = 0, started = false;
   const fetchLive = async () => {

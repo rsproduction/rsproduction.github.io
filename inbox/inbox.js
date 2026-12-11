@@ -662,7 +662,7 @@ function newQuote(b = null) {
   const prod = b ? (TYPE_MAP.find(([re]) => re.test(b.type || "")) || [])[1] || null : null;
   return {
     id: null, code: nextCode(), status: "bozza", brief_id: b?.id || null, client_name: b?.contact_name || "",
-    title: b ? `${b.type} — ${b.who}` : "", total: 0, created_at: new Date().toISOString(),
+    title: "", total: 0, created_at: new Date().toISOString(),
     data: { company: b?.who || "", email: b?.email || "", phone: b?.phone || "", description: story, prod, lines: [],
       discPct: 0, discEur: 0, urgency: false, urgPct: qSet.urgency, iva: false, rit: false,
       deposit: qSet.deposit, revisions: qSet.revisions, delivery: qSet.delivery, payment: qSet.payment, validity: qSet.validity, notes: "" },
@@ -670,49 +670,54 @@ function newQuote(b = null) {
 }
 
 function openQuote(q) {
-  qCur = JSON.parse(JSON.stringify(q)); qDirty = !q.id;
+  qCur = JSON.parse(JSON.stringify(q)); qDirty = false; qAllProds = false;
   show("quoteForm"); window.scrollTo(0, 0);
   $("#qCode").textContent = qCur.code;
   $("#qDel").hidden = !qCur.id; $("#qDup").hidden = !qCur.id;
   $$q("[data-f]").forEach((el) => (el.value = qCur[el.dataset.f] ?? ""));
   $$q("[data-d]").forEach((el) => { const v = qCur.data[el.dataset.d]; el.type === "checkbox" ? (el.checked = !!v) : (el.value = v ?? ""); });
   $("#qUrgPct").textContent = qCur.data.urgPct;
-  renderQStatus(); renderProds(); renderLines(); renderSum();
+  document.querySelector(".qmore").open = false;
+  if (!qCur.title) autoTitle();
+  renderQStatus(); renderProds(); renderExtras(); renderLines(); renderSum();
 }
 const $$q = (s) => [...document.querySelectorAll("#qForm " + s)];
 const renderQStatus = () => { $("#qStatus").innerHTML = Q_STATUSES.map(([k, l]) => `<button type="button" data-s="${k}" class="${k === qCur.status ? "is-on" : ""}">${l}</button>`).join(""); };
 
-function renderProds() {
-  const d = qCur.data, p = PRODUCTIONS.find((x) => x.id === d.prod);
-  $("#qProds").innerHTML = PRODUCTIONS.map((x) => `<button type="button" data-p="${x.id}" class="${x.id === d.prod ? "is-on" : ""}">${esc(x.n)}</button>`).join("");
-  if (!p) { $("#qVariants").innerHTML = ""; return; }
-  const inc = (v) => v.inc.map((id) => SVC.get(id)?.n).filter(Boolean).join(", ");
-  $("#qVariants").innerHTML = p.v.map((v) => `
-    <button type="button" class="qvar" data-v="${v.id}">
-      <span class="qvar__h"><b>${esc(v.n)}</b><b>${v.p ? eur(v.p) : "da definire"}</b></span>
-      ${v.d ? `<small>${esc(v.d)}</small>` : ""}${v.inc.length ? `<small>Include: ${esc(inc(v))}</small>` : ""}
-      ${v.tbc ? `<small class="qtbc">Prezzo indicativo, da confermare</small>` : ""}
-      <span class="qvar__add">＋ Aggiungi al preventivo</span>
-    </button>`).join("") +
-    (p.sug.length ? `<p class="muted qsug-t">Voci che di solito servono</p><div class="status qsug">${p.sug.map((id) => SVC.get(id)).filter(Boolean).map((s) => `<button type="button" data-s="${s.id}">＋ ${esc(s.n)} <i>${eur(s.p)}${UNIT_SHORT[s.u]}</i></button>`).join("")}</div>` : "");
-}
+// i tipi che usi di più in vista, gli altri sotto "Altro"
+const MAIN_PRODS = ["official-video", "reel", "one-take", "shooting", "fashion-film", "spot"];
+const PROD_NAME = { "official-video": "Videoclip", reel: "Reel", "one-take": "One Take", shooting: "Shooting foto", "fashion-film": "Fashion film", spot: "Spot" };
+const prodName = (p) => PROD_NAME[p.id] || p.n;
+const EXTRAS = ["pilota-drone", "operatore-fpv", "operatore-vhs", "vfx", "color-grading", "montaggio", "fotografo-backstage", "bts-videomaker", "export-916", "teaser", "revisioni-extra", "trasferte"];
+let qAllProds = false;
 
+function renderProds() {
+  const d = qCur.data, list = PRODUCTIONS.filter((p) => qAllProds || MAIN_PRODS.includes(p.id) || p.id === d.prod);
+  $("#qProds").innerHTML = list.map((p) => `<button type="button" data-p="${p.id}" class="${p.id === d.prod ? "is-on" : ""}">${esc(prodName(p))}</button>`).join("") +
+    (qAllProds ? "" : `<button type="button" data-more>Altro…</button>`);
+  const p = PRODUCTIONS.find((x) => x.id === d.prod), main = d.lines.find((l) => l.main);
+  $("#qVariants").innerHTML = p ? p.v.map((v) => `
+    <button type="button" class="qvar ${main?.vid === v.id ? "is-on" : ""}" data-v="${v.id}">
+      <span class="qvar__h"><b>${p.v.length > 1 ? esc(v.n) : esc(prodName(p))}</b><b>${v.p ? eur(v.p) : "da definire"}</b></span>
+      ${v.d ? `<small>${esc(v.d)}</small>` : ""}
+    </button>`).join("") : "";
+}
+function renderExtras() {
+  const d = qCur.data, p = PRODUCTIONS.find((x) => x.id === d.prod), main = d.lines.find((l) => l.main);
+  const inc = new Set(main?.inc || []);
+  const ids = [...new Set([...(p?.sug || []), ...EXTRAS])].filter((id) => SVC.has(id) && !inc.has(id));
+  const has = new Set(d.lines.map((l) => l.sid));
+  $("#qExtras").innerHTML = ids.map((id) => { const s = SVC.get(id); return `<button type="button" data-x="${id}" class="${has.has(id) ? "is-on" : ""}">${esc(s.n)} <i>${eur(s.p)}</i></button>`; }).join("");
+}
 function renderLines() {
   const L = qCur.data.lines;
   $("#qLines").innerHTML = L.length ? L.map((l, i) => `
     <li class="qline" data-i="${i}">
-      <div class="qline__top"><input class="qline__name" data-l="name" value="${esc(l.name)}" aria-label="Nome voce" /><button type="button" class="qline__x" data-act="rm" aria-label="Rimuovi voce">✕</button></div>
-      ${l.desc ? `<p class="qline__desc">${esc(l.desc)}</p>` : ""}
-      <div class="qline__nums">
-        <label>Prezzo €<input data-l="price" type="number" inputmode="decimal" min="0" value="${l.price}" /></label>
-        <label>Calcolo<select data-l="unit">${UNITS.map(([k, t]) => `<option value="${k}" ${k === l.unit ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-        <label>${l.unit === "unita" ? "Pezzi" : "Quantità"}<input data-l="qty" type="number" inputmode="decimal" min="0" value="${l.qty}" /></label>
-        ${timed(l) ? `<label>${l.unit === "giorno" ? "Giorni" : "Ore"}<input data-l="days" type="number" inputmode="decimal" min="0" value="${l.days}" /></label>` : ""}
-      </div>
-      <div class="qline__tot">${eur(lineTot(l))}</div>
-    </li>`).join("") : `<li class="muted qline--empty">Nessuna voce: scegli un tipo di produzione qui sopra o aggiungi dal listino.</li>`;
+      <span class="qline__name">${esc(l.name)}${timed(l) ? `<span class="qdays"><button type="button" data-act="d-">−</button>${l.days} ${l.unit === "giorno" ? (+l.days === 1 ? "giorno" : "giorni") : "ore"}<button type="button" data-act="d+">+</button></span>` : ""}</span>
+      <label class="qline__price"><input data-l="price" type="number" inputmode="decimal" min="0" value="${l.price}" aria-label="Prezzo" />€</label>
+      <button type="button" class="qline__x" data-act="rm" aria-label="Togli">✕</button>
+    </li>`).join("") : `<li class="muted qline--empty">Scegli cosa fai qui sopra.</li>`;
 }
-
 function renderSum() {
   const d = qCur.data, c = calc(d);
   qCur.total = c.total;
@@ -720,38 +725,50 @@ function renderSum() {
   $("#qTotBar").textContent = eur(c.total);
 }
 
-const touch = () => { qDirty = true; renderSum(); };
-const addLine = (l) => { qCur.data.lines.push({ id: uid(), qty: 1, days: 1, desc: "", ...l }); renderLines(); touch(); };
+// salvataggio automatico (niente tasto Salva)
+let qSaveT = null;
+const touch = () => {
+  qDirty = true; renderSum();
+  clearTimeout(qSaveT);
+  qSaveT = setTimeout(() => { if (qCur && (qCur.data.lines.length || qCur.data.company || qCur.client_name)) saveQuote(true).then((ok) => ok && ($("#qCode").textContent = qCur.code + " · salvato")); }, 900);
+};
+const autoTitle = () => { const p = PRODUCTIONS.find((x) => x.id === qCur.data.prod); if (!qCur.titleTouched) { qCur.title = [p && prodName(p), qCur.data.company].filter(Boolean).join(" — "); const el = $$q('[data-f="title"]')[0]; if (el) el.value = qCur.title; } };
+const addLine = (l) => { qCur.data.lines.push({ id: uid(), qty: 1, days: 1, desc: "", ...l }); renderLines(); renderExtras(); touch(); };
 const addService = (s) => addLine({ sid: s.id, name: s.n, unit: s.u, price: s.p });
 
 $("#qForm").addEventListener("input", (e) => {
   const el = e.target;
-  if (el.dataset.f) { qCur[el.dataset.f] = el.value; return touch(); }
+  if (el.dataset.f) { qCur[el.dataset.f] = el.value; if (el.dataset.f === "title") qCur.titleTouched = true; return touch(); }
   if (el.dataset.d) {
     const k = el.dataset.d;
     qCur.data[k] = el.type === "checkbox" ? el.checked : el.type === "number" ? (el.value === "" ? 0 : +el.value) : el.value;
+    if (k === "company") autoTitle();
     return touch();
   }
-  if (el.dataset.l) {
-    const li = el.closest(".qline"), l = qCur.data.lines[+li.dataset.i], k = el.dataset.l;
-    l[k] = el.type === "number" ? (el.value === "" ? 0 : +el.value) : el.value;
-    if (k === "unit") { if (timed(l) && !l.days) l.days = 1; renderLines(); }
-    else li.querySelector(".qline__tot").textContent = eur(lineTot(l));
-    touch();
-  }
+  if (el.dataset.l) { const l = qCur.data.lines[+el.closest(".qline").dataset.i]; l.price = el.value === "" ? 0 : +el.value; touch(); }
 });
-$("#qForm").addEventListener("click", async (e) => {
+$("#qForm").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.act === "rm") { qCur.data.lines.splice(+b.closest(".qline").dataset.i, 1); renderLines(); return touch(); }
+  const d = qCur.data, li = b.closest(".qline"), l = li && d.lines[+li.dataset.i];
+  if (b.dataset.act === "rm") { d.lines.splice(+li.dataset.i, 1); renderLines(); renderProds(); renderExtras(); return touch(); }
+  if (b.dataset.act === "d+" || b.dataset.act === "d-") { l.days = Math.max(1, (+l.days || 1) + (b.dataset.act === "d+" ? 1 : -1)); renderLines(); return touch(); }
   if (b.parentElement.id === "qStatus") return setQStatus(b.dataset.s);
-  if (b.dataset.p) { qCur.data.prod = qCur.data.prod === b.dataset.p ? null : b.dataset.p; qDirty = true; return renderProds(); }
+  if (b.hasAttribute("data-more")) { qAllProds = true; return renderProds(); }
+  if (b.dataset.p) { d.prod = b.dataset.p; autoTitle(); renderProds(); renderExtras(); const p = PRODUCTIONS.find((x) => x.id === d.prod); if (p.v.length === 1) $(`[data-v="${p.v[0].id}"]`).click(); return; }
   if (b.dataset.v) {
-    const p = PRODUCTIONS.find((x) => x.id === qCur.data.prod), v = p.v.find((x) => x.id === b.dataset.v);
+    // la produzione scelta è UNA voce principale: se ne scegli un'altra la sostituisce
+    const p = PRODUCTIONS.find((x) => x.id === d.prod), v = p.v.find((x) => x.id === b.dataset.v);
     const inc = v.inc.map((id) => SVC.get(id)?.n).filter(Boolean).join(", ");
-    addLine({ name: p.v.length > 1 || v.n !== "Base" ? `${p.n} — ${v.n}` : p.n, desc: [v.d, inc && "Include: " + inc].filter(Boolean).join(" "), unit: "fisso", price: v.p });
-    return toast("Aggiunto ✓");
+    d.lines = d.lines.filter((x) => !x.main);
+    d.lines.unshift({ id: uid(), main: true, vid: v.id, inc: v.inc, qty: 1, days: 1, unit: "fisso", price: v.p,
+      name: p.v.length > 1 ? `${prodName(p)} — ${v.n}` : prodName(p), desc: [v.d, inc && "Include: " + inc].filter(Boolean).join(" ") });
+    renderProds(); renderExtras(); renderLines(); return touch();
   }
-  if (b.dataset.s && SVC.has(b.dataset.s)) { addService(SVC.get(b.dataset.s)); return toast("Aggiunto ✓"); }
+  if (b.dataset.x) {
+    const i = d.lines.findIndex((x) => x.sid === b.dataset.x);
+    if (i >= 0) { d.lines.splice(i, 1); renderLines(); renderExtras(); return touch(); }
+    return addService(SVC.get(b.dataset.x));
+  }
 });
 
 async function saveQuote(silent = false) {
@@ -855,11 +872,11 @@ $("#qPick").addEventListener("click", (e) => {
 });
 $("#qAddFree").addEventListener("click", () => { addLine({ name: "Nuova voce", unit: "fisso", price: 0 }); $("#qLines").lastElementChild.querySelector(".qline__name").select(); });
 
-$("#qSave").addEventListener("click", () => saveQuote());
 $("#qPdf").addEventListener("click", async () => { if (qDirty) await saveQuote(true); printQuote(); });
-$("#qWa").addEventListener("click", async () => { if (qDirty) await saveQuote(true); waQuote(); });
+$("#qWa").addEventListener("click", async () => { if (qCur.status === "bozza") await setQStatus("inviato"); else if (qDirty) await saveQuote(true); waQuote(); });
 $("#qDup").addEventListener("click", () => { const c = JSON.parse(JSON.stringify(qCur)); Object.assign(c, { id: null, code: nextCode(), status: "bozza", created_at: new Date().toISOString() }); openQuote(c); toast("Copia creata: modificala e salva"); });
 $("#qBack").addEventListener("click", async () => {
+  clearTimeout(qSaveT);
   if (qDirty && (qCur.data.lines.length || qCur.client_name || qCur.title)) await saveQuote(true);
   const from = qCur.brief_id && current?.id === qCur.brief_id;
   qCur = null; from ? openDetail(current.id) : openQuotes();

@@ -103,39 +103,101 @@
     el.innerHTML = el.textContent.trim().split(/\s+/).map((w, i) => `<span class="w"><span style="--i:${i}">${esc(w)}</span></span>`).join(" ");
   });
 
-  // ── Hero slideshow (i video più visti) + parallax
+  // ── Sfondo hero: TUTTI i video, in ordine casuale a ogni visita, tagli veloci da punti a caso
+  // Due player: mentre uno è in onda l'altro carica il prossimo di nascosto, così il taglio è istantaneo
   const heroStage = $("#heroStage");
-  const heroWorks = WORKS.filter((w) => !w.credit && w.youtube).sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 6);
-  const slides = heroWorks.map((w) => { const img = fixThumb(new Image()); img.alt = ""; img.src = thumb(w.youtube); heroStage.appendChild(img); return img; });
-  const heroShow = (i) => slides.forEach((s, k) => s.classList.toggle("is-on", k === i));
-  heroShow(0);
-  // Showreel dal vivo: i video più visti, uno dopo l'altro, con un taglio netto
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const heroPool = shuffle(WORKS.filter((w) => w.youtube));
+  const cover = fixThumb(new Image()); cover.alt = ""; heroStage.appendChild(cover);
   const heroNow = $("#heroNow");
   const heroCaption = (w) => { heroNow.innerHTML = `<i></i><span>Ora in onda</span> ${esc(w.title)} — ${esc(w.artist)}`; };
-  let heroI = 0, heroVisible = true, heroV = null;
-  const heroVideo = { pause: () => safe(() => heroV?.p?.pauseVideo()), play: () => safe(() => heroV?.p?.playVideo()) };
-  if (heroWorks.length) heroCaption(heroWorks[0]);
-  if (!reduced && heroWorks.length) {
-    const nextClip = () => {
-      if (!heroV.p?.loadVideoById || !heroVisible || $("#player").open) return;
-      heroI = (heroI + 1) % heroWorks.length;
-      const w = heroWorks[heroI];
-      heroV.box.classList.remove("is-on"); heroV.shown = false;
-      heroStage.classList.add("is-cut");
-      setTimeout(() => { safe(() => heroV.p.loadVideoById({ videoId: w.youtube, startSeconds: 40 })); heroShow(heroI); heroCaption(w); heroStage.classList.remove("is-cut"); }, 380);
-    };
-    heroV = makeVideo(heroStage, heroWorks[0].youtube, { start: 40, loop: false, onEnd: () => nextClip() });
-    setInterval(nextClip, 9000);
+  const heroOn = (w) => { cover.src = thumb(w.youtube); cover.classList.add("is-on"); heroCaption(w); };
+  let heroVisible = true, front = null, back = null, heroNext = 2;
+  const CUT = 2800; // durata di ogni spezzone
+  const randStart = () => 15 + Math.floor(Math.random() * 90);
+  const heroPlayer = (w, show) => {
+    const v = { box: document.createElement("div"), p: null, w, since: 0 };
+    v.box.className = "vid"; const slot = document.createElement("div"); v.box.appendChild(slot); heroStage.appendChild(v.box);
+    ytApi().then((YT) => {
+      if (!YT?.Player) return;
+      v.p = new YT.Player(slot, {
+        host: "https://www.youtube-nocookie.com", videoId: w.youtube,
+        playerVars: { autoplay: 1, mute: 1, controls: 0, start: randStart(), playsinline: 1, rel: 0, iv_load_policy: 3, cc_load_policy: 0, cc_lang_pref: "zz", disablekb: 1, fs: 0, modestbranding: 1 },
+        events: {
+          onReady: (e) => { noCaptions(e.target); e.target.mute(); if (heroVisible) e.target.playVideo(); },
+          onStateChange: (e) => {
+            if (e.data === 1) {
+              noCaptions(e.target);
+              if (!v.since) v.since = performance.now();
+              // partenza oltre la fine (video corto): salta a un punto a caso dentro il video
+              const d = e.target.getDuration();
+              if (d && !v.fixed && e.target.getCurrentTime() > d - 6) { v.fixed = true; e.target.seekTo(d * (.1 + Math.random() * .7), true); }
+              if (show) { show = false; setTimeout(() => v.box.classList.add("is-on"), 2500); } // il primo: aspetta che sparisca il titolo di YouTube
+            }
+            if (e.data === 0) e.target.seekTo(Math.max(0, e.target.getDuration() * .3), true);
+          },
+        },
+      });
+    });
+    v.load = (w2) => { v.w = w2; v.since = 0; v.fixed = false; safe(() => v.p.loadVideoById({ videoId: w2.youtube, startSeconds: randStart() })); };
+    v.ready = () => v.since && performance.now() - v.since > 2200; // in onda da abbastanza: il titolo di YouTube è sparito
+    return v;
+  };
+  const heroVideo = { pause: () => safe(() => { front?.p?.pauseVideo(); back?.p?.pauseVideo(); }), play: () => safe(() => { front?.p?.playVideo(); back?.p?.playVideo(); }) };
+  if (heroPool.length) heroOn(heroPool[0]);
+  if (!reduced && heroPool.length) {
+    front = heroPlayer(heroPool[0], true);
+    if (heroPool.length > 1) {
+      back = heroPlayer(heroPool[1], false);
+      setInterval(() => {
+        if (!heroVisible || $("#player").open || !back.ready()) return;
+        back.box.classList.add("is-on"); front.box.classList.remove("is-on");
+        heroOn(back.w);
+        [front, back] = [back, front];
+        if (heroNext >= heroPool.length) { heroNext = 0; shuffle(heroPool); if (heroPool[0] === front.w) heroNext = 1; }
+        back.load(heroPool[heroNext++]);
+      }, CUT);
+    }
     new IntersectionObserver((en) => { heroVisible = en[0].isIntersecting; heroVisible ? heroVideo.play() : heroVideo.pause(); }, { threshold: .05 }).observe($(".hero"));
   }
 
-  // ── Contatore 0 → 84M+
+  // ── Contatore visualizzazioni in tempo reale
+  // Parte da 0, arriva al totale di feed.json, poi ogni minuto chiede a YouTube (funzione "views") i numeri aggiornati
+  const statEl = $("#statViews");
+  const regia = WORKS.filter((w) => !w.credit && w.youtube);
+  const sumViews = () => WORKS.filter((w) => !w.credit).reduce((s, w) => s + (w.views || 0), 0);
+  const paint = (n) => { statEl.textContent = Math.round(n).toLocaleString("it-IT"); };
+  let shown = 0, anim = null;
+  const animateTo = (target, dur, ease) => {
+    const from = shown, t0 = performance.now();
+    cancelAnimationFrame(anim);
+    const tick = (t) => {
+      const p = Math.min(1, (t - t0) / dur);
+      shown = from + (target - from) * (ease ? 1 - Math.pow(1 - p, 4) : p);
+      paint(shown);
+      if (p < 1) anim = requestAnimationFrame(tick);
+    };
+    anim = requestAnimationFrame(tick);
+  };
+  const LIVE_EVERY = 60_000;
+  const pollViews = async () => {
+    if (document.hidden || !regia.length) return;
+    try {
+      const sbc = SITE.supabase;
+      const ids = [...new Set(WORKS.filter((w) => w.youtube).map((w) => w.youtube))].join(",");
+      const r = await fetch(`${sbc.url}/functions/v1/views?ids=${ids}`, { headers: { apikey: sbc.anonKey, Authorization: `Bearer ${sbc.anonKey}` } });
+      if (!r.ok) return;
+      const { views } = await r.json();
+      for (const w of WORKS) if (w.youtube && views[w.youtube] > (w.views || 0)) w.views = views[w.youtube];
+      const next = sumViews();
+      if (next > shown) animateTo(next, reduced ? 1 : LIVE_EVERY - 2000, false); // sale piano fino al nuovo valore, come un contatore live
+    } catch {}
+  };
   const countUp = () => {
-    const el = $("#statViews"), target = Math.floor(totalViews / 1e6);
-    if (reduced) { el.textContent = target + "M+"; return; }
-    const t0 = performance.now(), dur = 1800;
-    const tick = (t) => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 4); el.textContent = Math.round(target * e) + "M+"; if (p < 1) requestAnimationFrame(tick); };
-    requestAnimationFrame(tick);
+    if (reduced) { shown = totalViews; paint(shown); }
+    else animateTo(totalViews, 1800, true);
+    setTimeout(pollViews, reduced ? 0 : 1900);
+    setInterval(pollViews, LIVE_EVERY);
   };
 
   // ── Intro film leader (una volta per sessione)

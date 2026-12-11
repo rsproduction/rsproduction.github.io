@@ -162,43 +162,49 @@
   }
 
   // ── Contatore visualizzazioni in tempo reale
-  // Parte da 0, arriva al totale di feed.json, poi ogni minuto chiede a YouTube (funzione "views") i numeri aggiornati
+  // All'apertura mostra subito il numero vero (chiesto a YouTube tramite la funzione "views"), senza contare da zero.
+  // Poi sale di una visualizzazione alla volta al ritmo reale, e ogni minuto si riallinea al dato di YouTube.
   const statEl = $("#statViews");
-  const regia = WORKS.filter((w) => !w.credit && w.youtube);
   const sumViews = () => WORKS.filter((w) => !w.credit).reduce((s, w) => s + (w.views || 0), 0);
-  const paint = (n) => { statEl.textContent = Math.round(n).toLocaleString("it-IT"); };
-  let shown = 0, anim = null;
-  const animateTo = (target, dur, ease) => {
-    const from = shown, t0 = performance.now();
-    cancelAnimationFrame(anim);
-    const tick = (t) => {
-      const p = Math.min(1, (t - t0) / dur);
-      shown = from + (target - from) * (ease ? 1 - Math.pow(1 - p, 4) : p);
-      paint(shown);
-      if (p < 1) anim = requestAnimationFrame(tick);
-    };
-    anim = requestAnimationFrame(tick);
+  const paint = (n) => { statEl.textContent = Math.floor(n).toLocaleString("it-IT"); };
+  const feedAt = Date.parse(feed.updated || "") || 0;
+  let shown = 0, actual = 0, rate = 0, lastN = 0, lastT = 0, tickT = 0, started = false;
+  const fetchLive = async () => {
+    const sbc = SITE.supabase;
+    const ids = [...new Set(WORKS.filter((w) => w.youtube).map((w) => w.youtube))].join(",");
+    const r = await fetch(`${sbc.url}/functions/v1/views?ids=${ids}`, { headers: { apikey: sbc.anonKey, Authorization: `Bearer ${sbc.anonKey}` } });
+    if (!r.ok) throw new Error("views");
+    const { views } = await r.json();
+    for (const w of WORKS) if (w.youtube && views[w.youtube] > (w.views || 0)) w.views = views[w.youtube];
+    return sumViews();
   };
-  const LIVE_EVERY = 60_000;
-  const pollViews = async () => {
-    if (document.hidden || !regia.length) return;
-    try {
-      const sbc = SITE.supabase;
-      const ids = [...new Set(WORKS.filter((w) => w.youtube).map((w) => w.youtube))].join(",");
-      const r = await fetch(`${sbc.url}/functions/v1/views?ids=${ids}`, { headers: { apikey: sbc.anonKey, Authorization: `Bearer ${sbc.anonKey}` } });
-      if (!r.ok) return;
-      const { views } = await r.json();
-      for (const w of WORKS) if (w.youtube && views[w.youtube] > (w.views || 0)) w.views = views[w.youtube];
-      const next = sumViews();
-      if (next > shown) animateTo(next, reduced ? 1 : LIVE_EVERY - 2000, false); // sale piano fino al nuovo valore, come un contatore live
-    } catch {}
+  // nuovo dato da YouTube: aggiorna il ritmo (views al secondo) e riallinea senza mai tornare indietro
+  const update = (n) => {
+    const now = Date.now();
+    if (lastT && n > lastN && now - lastT > 20_000) rate = rate ? rate * .5 + (n - lastN) / ((now - lastT) / 1000) * .5 : (n - lastN) / ((now - lastT) / 1000);
+    if (!rate && feedAt && n > totalViews) rate = (n - totalViews) / ((now - feedAt) / 1000); // primo ritmo: media dall'ultimo aggiornamento di feed.json
+    if (n > lastN) { lastN = n; lastT = now; }
+    actual = Math.max(actual, n);
+    if (actual > shown) { shown = actual; paint(shown); }
   };
-  const countUp = () => {
-    if (reduced) { shown = totalViews; paint(shown); }
-    else animateTo(totalViews, 1800, true);
-    setTimeout(pollViews, reduced ? 0 : 1900);
-    setInterval(pollViews, LIVE_EVERY);
+  const tick = () => {
+    // sale un po' più piano del ritmo stimato, così non supera il dato reale e non deve mai tornare indietro
+    if (rate > 0 && !document.hidden) {
+      const ahead = shown - actual, limit = Math.max(50, rate * 90);
+      if (ahead < limit) { shown += 1; paint(shown); }
+    }
+    tickT = setTimeout(tick, rate > 0 ? Math.min(4000, Math.max(80, 1000 / (rate * .85))) : 1000);
   };
+  const startLive = () => {
+    if (started) return; started = true;
+    statEl.classList.add("is-on");
+    if (!reduced) tick();
+    setInterval(() => { if (!document.hidden) fetchLive().then(update).catch(() => {}); }, 60_000);
+  };
+  // finché arriva il dato live il numero resta nascosto; se tarda più di 4 s usa quello di feed.json
+  const fallback = setTimeout(() => { if (!shown) { update(totalViews); startLive(); } }, 4000);
+  fetchLive().then((n) => { clearTimeout(fallback); update(n); startLive(); }).catch(() => { clearTimeout(fallback); update(totalViews); startLive(); });
+  const countUp = () => {};
 
   // ── Intro film leader (una volta per sessione)
   const intro = $("#intro");

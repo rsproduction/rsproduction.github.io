@@ -1,10 +1,11 @@
 import { CONFIG } from "./config.js?v=1";
+import { SERVICES, PRODUCTIONS, PACKS } from "./listino.js?v=1";
 
 const $ = (s) => document.querySelector(s);
 const show = (id) => {
   document.querySelectorAll(".screen").forEach((s) => (s.hidden = s.id !== id));
   const bar = document.getElementById("bottombar");
-  bar.hidden = !["list", "works", "stats", "team"].includes(id);
+  bar.hidden = !["list", "quotes", "works", "stats", "team"].includes(id);
   bar.querySelectorAll("button").forEach((b) => b.classList.toggle("is-on", b.dataset.go === id));
 };
 const toast = (t) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); };
@@ -55,6 +56,7 @@ async function init() {
   if (!user) { show("login"); $("#loginEmail").value = CONFIG.ownerEmail; return; }
   await load();
   await loadApps();
+  await loadQuotes();
   subscribe();
   openList();
 }
@@ -143,6 +145,7 @@ function openDetail(id) {
     b.phone && `<a href="tel:${esc(b.phone.replace(/\s/g, ""))}"><span>📞</span>Chiama</a>`,
     b.instagram && `<a href="https://instagram.com/${esc(b.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener"><span>📷</span>Instagram</a>`,
   ].filter(Boolean).join("");
+  $("#dQuotes").innerHTML = briefQuotesHtml(b);
   $("#dStatus").innerHTML = STATUSES.map(([k, l]) => `<button data-s="${k}" class="${k === b.status ? "is-on" : ""}">${l}</button>`).join("");
   $("#dAnswers").innerHTML = (b.answers || []).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${answerHtml(v)}</dd></div>`).join("");
   $("#dNotes").value = b.notes || "";
@@ -319,7 +322,7 @@ $("#addWorkBtn").addEventListener("click", () => openWorkForm());
 $("#wlist").addEventListener("click", (e) => { const b = e.target.closest(".witem"); if (b) openWorkForm(works.find((w) => w.id === b.dataset.id)); });
 $("#bottombar").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
-  ({ works: openWorks, stats: openStats, team: openTeam })[b.dataset.go]?.() ?? openList();
+  ({ quotes: openQuotes, works: openWorks, stats: openStats, team: openTeam })[b.dataset.go]?.() ?? openList();
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -575,5 +578,324 @@ $("#tNotes").addEventListener("input", () => {
 $("#tBack").addEventListener("click", () => { history.replaceState(null, "", location.pathname + location.search); openTeam(); });
 // I candidati non si cancellano dall'app: chi non serve si mette in "Scartata" e resta in "Tutti".
 $("#tOrder").addEventListener("click", () => { tOldFirst = !tOldFirst; localStorage.setItem("rs_team_order", tOldFirst ? "old" : "new"); renderTeam(); });
+
+
+// ─────────────────────────────────────────────────────────────
+//  PREVENTIVI: listino della tua app "Quote Builder", PDF e WhatsApp
+//  tabella "quotes" (un preventivo per riga) + "quote_settings" (dati aziendali)
+// ─────────────────────────────────────────────────────────────
+const Q_STATUSES = [["bozza", "Bozza"], ["inviato", "Inviato"], ["accettato", "Accettato"], ["rifiutato", "Rifiutato"]];
+const qLabel = (s) => (Q_STATUSES.find(([k]) => k === s) || [, s])[1];
+const Q_TABS = [["tutti", "Tutti", () => true], ["bozza", "Bozze", (q) => q.status === "bozza"], ["inviato", "Inviati", (q) => q.status === "inviato"], ["accettato", "Accettati", (q) => q.status === "accettato"], ["rifiutato", "Rifiutati", (q) => q.status === "rifiutato"]];
+const UNITS = [["fisso", "forfait"], ["giorno", "al giorno"], ["unita", "a pezzo"], ["ora", "all'ora"]];
+const UNIT_SHORT = { fisso: "", giorno: "/giorno", unita: "/pz", ora: "/ora" };
+const SECTION = { team: "Troupe", attrezzatura: "Attrezzatura", post: "Post-produzione", extra: "Extra" };
+const SVC = new Map(SERVICES.map((s) => [s.id, s]));
+const r2 = (n) => Math.round((+n || 0) * 100) / 100;
+// 1.200 € / 1.250,50 € (con il punto delle migliaia anche sotto i 10.000)
+const eur = (n) => { const v = r2(n), [i, d] = Math.abs(v).toFixed(v % 1 ? 2 : 0).split("."); return (v < 0 ? "−" : "") + i.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (d ? "," + d : "") + " €"; };
+const uid = () => Math.random().toString(36).slice(2, 10);
+const timed = (l) => l.unit === "giorno" || l.unit === "ora";
+const lineTot = (l) => r2((+l.price || 0) * (+l.qty || 0) * (timed(l) ? (+l.days || 0) : 1));
+const QSET0 = {
+  companyName: "RSPRODUCTION", tagline: "Casa di produzione · Milano — Napoli", address: "", vatNumber: "", taxCode: "",
+  email: CONFIG.ownerEmail, phone: "", website: "rsproduction.it", iban: "",
+  deposit: 50, revisions: 2, urgency: 25, validity: 30,
+  delivery: "7–14 giorni lavorativi dalla data di ripresa",
+  payment: "Acconto alla conferma del preventivo, saldo alla consegna del materiale finale. Pagamento tramite bonifico bancario.",
+  footer: "Eventuali modifiche al progetto successive all'accettazione potranno comportare una revisione del preventivo.",
+};
+const TYPE_MAP = [[/videoclip|music/i, "official-video"], [/fashion/i, "fashion-film"], [/pubblicit|spot|adv|campagna/i, "spot"], [/reel|tiktok/i, "reel"], [/one.?take/i, "one-take"], [/foto|shooting/i, "shooting"], [/evento|aftermovie/i, "evento"], [/aziend/i, "aziendale"], [/corto/i, "cortometraggio"], [/document/i, "documentario"], [/live/i, "live"], [/lyric/i, "lyrics"], [/backstage/i, "backstage"]];
+let quotes = [], qFilter = "tutti", qCur = null, qDirty = false, qSet = { ...QSET0 };
+
+function calc(d) {
+  const sub = r2(d.lines.reduce((s, l) => s + lineTot(l), 0));
+  const disc = r2(Math.min(sub, sub * (+d.discPct || 0) / 100 + (+d.discEur || 0)));
+  const net = r2(sub - disc);
+  const urg = d.urgency ? r2(net * (+d.urgPct || 0) / 100) : 0;
+  const taxable = r2(net + urg);
+  const iva = d.iva ? r2(taxable * .22) : 0, rit = d.rit ? r2(taxable * .2) : 0;
+  const total = r2(taxable + iva - rit), dep = r2(total * (+d.deposit || 0) / 100);
+  return { sub, disc, urg, iva, rit, total, dep, bal: r2(total - dep) };
+}
+const sumRows = (d, c) => [
+  ["Subtotale", eur(c.sub)], c.disc && ["Sconto", "− " + eur(c.disc)], c.urg && [`Urgenza +${d.urgPct}%`, eur(c.urg)],
+  c.iva && ["IVA 22%", eur(c.iva)], c.rit && ["Ritenuta d'acconto 20%", "− " + eur(c.rit)], ["Totale", eur(c.total), "is-tot"],
+  +d.deposit > 0 && [`Acconto ${d.deposit}% alla conferma`, eur(c.dep)], +d.deposit > 0 && ["Saldo alla consegna", eur(c.bal)],
+].filter(Boolean).map(([k, v, cls]) => `<div class="${cls || ""}"><span>${k}</span><b>${v}</b></div>`).join("");
+
+async function loadQuotes() {
+  if (DEMO) return;
+  const [q, s] = await Promise.all([
+    sb.from("quotes").select("*").order("created_at", { ascending: false }).limit(500),
+    sb.from("quote_settings").select("data").eq("id", 1).maybeSingle(),
+  ]);
+  if (q.error) return toast("Errore nel caricamento dei preventivi");
+  quotes = q.data;
+  if (s.data?.data) qSet = { ...QSET0, ...s.data.data };
+}
+
+function renderQuotes() {
+  $("#qTabs").innerHTML = Q_TABS.map(([k, l, f]) => `<button data-k="${k}" class="${k === qFilter ? "is-on" : ""}">${l}<b>${quotes.filter(f).length}</b></button>`).join("");
+  const list = quotes.filter(Q_TABS.find((t) => t[0] === qFilter)[2]);
+  $("#qCards").innerHTML = list.map((q) => `
+    <li><button class="card" data-id="${q.id}">
+      <div class="card__row"><span class="card__who">${esc(q.data?.company || q.client_name || "Senza cliente")}</span><span class="qbadge qbadge--${q.status}">${qLabel(q.status)}</span></div>
+      <div class="card__meta">${esc(q.code)}${q.title ? " · " + esc(q.title) : ""}</div>
+      <div class="card__row"><span class="card__meta">${when(q.updated_at || q.created_at)}</span><b class="qtot">${eur(q.total)}</b></div>
+    </button></li>`).join("");
+  $("#qEmpty").hidden = list.length > 0;
+  const acc = quotes.filter((q) => q.status === "accettato").reduce((s, q) => s + +q.total, 0);
+  const open = quotes.filter((q) => q.status === "inviato").reduce((s, q) => s + +q.total, 0);
+  $("#qCount").textContent = quotes.length ? `Accettati ${eur(acc)} · in attesa ${eur(open)}` : "Crea il primo preventivo";
+}
+async function openQuotes() { show("quotes"); window.scrollTo(0, 0); await loadQuotes(); renderQuotes(); }
+
+const nextCode = () => {
+  const y = new Date().getFullYear(), re = new RegExp(`^RS-${y}-(\\d+)$`);
+  const n = quotes.map((q) => +((q.code.match(re) || [])[1] || 0));
+  return `RS-${y}-${String(Math.max(0, ...n) + 1).padStart(3, "0")}`;
+};
+
+function newQuote(b = null) {
+  const story = b ? ((b.answers || []).find(([k]) => /di cosa parla/i.test(k)) || [])[1] || "" : "";
+  const prod = b ? (TYPE_MAP.find(([re]) => re.test(b.type || "")) || [])[1] || null : null;
+  return {
+    id: null, code: nextCode(), status: "bozza", brief_id: b?.id || null, client_name: b?.contact_name || "",
+    title: b ? `${b.type} — ${b.who}` : "", total: 0, created_at: new Date().toISOString(),
+    data: { company: b?.who || "", email: b?.email || "", phone: b?.phone || "", description: story, prod, lines: [],
+      discPct: 0, discEur: 0, urgency: false, urgPct: qSet.urgency, iva: false, rit: false,
+      deposit: qSet.deposit, revisions: qSet.revisions, delivery: qSet.delivery, payment: qSet.payment, validity: qSet.validity, notes: "" },
+  };
+}
+
+function openQuote(q) {
+  qCur = JSON.parse(JSON.stringify(q)); qDirty = !q.id;
+  show("quoteForm"); window.scrollTo(0, 0);
+  $("#qCode").textContent = qCur.code;
+  $("#qDel").hidden = !qCur.id; $("#qDup").hidden = !qCur.id;
+  $$q("[data-f]").forEach((el) => (el.value = qCur[el.dataset.f] ?? ""));
+  $$q("[data-d]").forEach((el) => { const v = qCur.data[el.dataset.d]; el.type === "checkbox" ? (el.checked = !!v) : (el.value = v ?? ""); });
+  $("#qUrgPct").textContent = qCur.data.urgPct;
+  renderQStatus(); renderProds(); renderLines(); renderSum();
+}
+const $$q = (s) => [...document.querySelectorAll("#qForm " + s)];
+const renderQStatus = () => { $("#qStatus").innerHTML = Q_STATUSES.map(([k, l]) => `<button type="button" data-s="${k}" class="${k === qCur.status ? "is-on" : ""}">${l}</button>`).join(""); };
+
+function renderProds() {
+  const d = qCur.data, p = PRODUCTIONS.find((x) => x.id === d.prod);
+  $("#qProds").innerHTML = PRODUCTIONS.map((x) => `<button type="button" data-p="${x.id}" class="${x.id === d.prod ? "is-on" : ""}">${esc(x.n)}</button>`).join("");
+  if (!p) { $("#qVariants").innerHTML = ""; return; }
+  const inc = (v) => v.inc.map((id) => SVC.get(id)?.n).filter(Boolean).join(", ");
+  $("#qVariants").innerHTML = p.v.map((v) => `
+    <button type="button" class="qvar" data-v="${v.id}">
+      <span class="qvar__h"><b>${esc(v.n)}</b><b>${v.p ? eur(v.p) : "da definire"}</b></span>
+      ${v.d ? `<small>${esc(v.d)}</small>` : ""}${v.inc.length ? `<small>Include: ${esc(inc(v))}</small>` : ""}
+      ${v.tbc ? `<small class="qtbc">Prezzo indicativo, da confermare</small>` : ""}
+      <span class="qvar__add">＋ Aggiungi al preventivo</span>
+    </button>`).join("") +
+    (p.sug.length ? `<p class="muted qsug-t">Voci che di solito servono</p><div class="status qsug">${p.sug.map((id) => SVC.get(id)).filter(Boolean).map((s) => `<button type="button" data-s="${s.id}">＋ ${esc(s.n)} <i>${eur(s.p)}${UNIT_SHORT[s.u]}</i></button>`).join("")}</div>` : "");
+}
+
+function renderLines() {
+  const L = qCur.data.lines;
+  $("#qLines").innerHTML = L.length ? L.map((l, i) => `
+    <li class="qline" data-i="${i}">
+      <div class="qline__top"><input class="qline__name" data-l="name" value="${esc(l.name)}" aria-label="Nome voce" /><button type="button" class="qline__x" data-act="rm" aria-label="Rimuovi voce">✕</button></div>
+      ${l.desc ? `<p class="qline__desc">${esc(l.desc)}</p>` : ""}
+      <div class="qline__nums">
+        <label>Prezzo €<input data-l="price" type="number" inputmode="decimal" min="0" value="${l.price}" /></label>
+        <label>Calcolo<select data-l="unit">${UNITS.map(([k, t]) => `<option value="${k}" ${k === l.unit ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label>${l.unit === "unita" ? "Pezzi" : "Quantità"}<input data-l="qty" type="number" inputmode="decimal" min="0" value="${l.qty}" /></label>
+        ${timed(l) ? `<label>${l.unit === "giorno" ? "Giorni" : "Ore"}<input data-l="days" type="number" inputmode="decimal" min="0" value="${l.days}" /></label>` : ""}
+      </div>
+      <div class="qline__tot">${eur(lineTot(l))}</div>
+    </li>`).join("") : `<li class="muted qline--empty">Nessuna voce: scegli un tipo di produzione qui sopra o aggiungi dal listino.</li>`;
+}
+
+function renderSum() {
+  const d = qCur.data, c = calc(d);
+  qCur.total = c.total;
+  $("#qSum").innerHTML = sumRows(d, c);
+  $("#qTotBar").textContent = eur(c.total);
+}
+
+const touch = () => { qDirty = true; renderSum(); };
+const addLine = (l) => { qCur.data.lines.push({ id: uid(), qty: 1, days: 1, desc: "", ...l }); renderLines(); touch(); };
+const addService = (s) => addLine({ sid: s.id, name: s.n, unit: s.u, price: s.p });
+
+$("#qForm").addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.dataset.f) { qCur[el.dataset.f] = el.value; return touch(); }
+  if (el.dataset.d) {
+    const k = el.dataset.d;
+    qCur.data[k] = el.type === "checkbox" ? el.checked : el.type === "number" ? (el.value === "" ? 0 : +el.value) : el.value;
+    return touch();
+  }
+  if (el.dataset.l) {
+    const li = el.closest(".qline"), l = qCur.data.lines[+li.dataset.i], k = el.dataset.l;
+    l[k] = el.type === "number" ? (el.value === "" ? 0 : +el.value) : el.value;
+    if (k === "unit") { if (timed(l) && !l.days) l.days = 1; renderLines(); }
+    else li.querySelector(".qline__tot").textContent = eur(lineTot(l));
+    touch();
+  }
+});
+$("#qForm").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.act === "rm") { qCur.data.lines.splice(+b.closest(".qline").dataset.i, 1); renderLines(); return touch(); }
+  if (b.parentElement.id === "qStatus") return setQStatus(b.dataset.s);
+  if (b.dataset.p) { qCur.data.prod = qCur.data.prod === b.dataset.p ? null : b.dataset.p; qDirty = true; return renderProds(); }
+  if (b.dataset.v) {
+    const p = PRODUCTIONS.find((x) => x.id === qCur.data.prod), v = p.v.find((x) => x.id === b.dataset.v);
+    const inc = v.inc.map((id) => SVC.get(id)?.n).filter(Boolean).join(", ");
+    addLine({ name: p.v.length > 1 || v.n !== "Base" ? `${p.n} — ${v.n}` : p.n, desc: [v.d, inc && "Include: " + inc].filter(Boolean).join(" "), unit: "fisso", price: v.p });
+    return toast("Aggiunto ✓");
+  }
+  if (b.dataset.s && SVC.has(b.dataset.s)) { addService(SVC.get(b.dataset.s)); return toast("Aggiunto ✓"); }
+});
+
+async function saveQuote(silent = false) {
+  const row = { code: qCur.code, status: qCur.status, brief_id: qCur.brief_id, client_name: qCur.client_name, title: qCur.title, total: calc(qCur.data).total, data: qCur.data, updated_at: new Date().toISOString() };
+  if (DEMO) { if (!qCur.id) qCur.id = "q" + Date.now(); Object.assign(qCur, row); }
+  else {
+    const res = qCur.id ? await sb.from("quotes").update(row).eq("id", qCur.id).select().single() : await sb.from("quotes").insert(row).select().single();
+    if (res.error) { toast("Non salvato, riprova"); return false; }
+    Object.assign(qCur, res.data);
+  }
+  const i = quotes.findIndex((q) => q.id === qCur.id), copy = JSON.parse(JSON.stringify(qCur));
+  i >= 0 ? (quotes[i] = copy) : quotes.unshift(copy);
+  qDirty = false; $("#qDel").hidden = false; $("#qDup").hidden = false;
+  if (!silent) toast("Salvato ✓");
+  return true;
+}
+
+async function setQStatus(s) {
+  qCur.status = s; renderQStatus();
+  if (!(await saveQuote(true))) return;
+  toast(qLabel(s));
+  // preventivo inviato / accettato → aggiorna anche lo stato del brief collegato
+  const b = briefs.find((x) => x.id === qCur.brief_id);
+  const to = s === "inviato" ? "preventivo" : s === "accettato" ? "confermato" : null;
+  if (b && to && ["nuovo", "trattativa", "preventivo"].includes(b.status) && b.status !== to) {
+    b.status = to;
+    if (!DEMO) await sb.from("briefs").update({ status: to }).eq("id", b.id);
+  }
+}
+
+function printQuote() {
+  const q = qCur, d = q.data, c = calc(d), s = qSet;
+  const date = new Date(q.created_at || Date.now()), until = new Date(date.getTime() + (+d.validity || 30) * 864e5);
+  const qtyTxt = (l) => l.unit === "fisso" ? (+l.qty === 1 ? "forfait" : `${l.qty} ×`) : l.unit === "unita" ? `${l.qty} pz` : `${+l.qty !== 1 ? l.qty + " × " : ""}${l.days} ${l.unit === "giorno" ? (+l.days === 1 ? "giorno" : "giorni") : (+l.days === 1 ? "ora" : "ore")}`;
+  const contacts = [s.address, s.vatNumber && "P.IVA " + s.vatNumber, s.taxCode && "C.F. " + s.taxCode, s.email, s.phone, s.website].filter(Boolean).map(esc).join(" · ");
+  $("#qPrint").innerHTML = `
+    <div class="qp">
+      <header class="qp__head">
+        <div><div class="qp__brand">${esc(s.companyName)}</div><div class="qp__tag">${esc(s.tagline)}</div></div>
+        <div class="qp__meta"><b>Preventivo</b><span>${esc(q.code)}</span><span>${date.toLocaleDateString("it-IT")}</span><span>Valido fino al ${until.toLocaleDateString("it-IT")}</span></div>
+      </header>
+      <section class="qp__to"><small>Per</small><b>${esc(q.client_name || d.company)}</b>${d.company && q.client_name ? `<span>${esc(d.company)}</span>` : ""}<span>${[d.email, d.phone].filter(Boolean).map(esc).join(" · ")}</span></section>
+      <h1 class="qp__title">${esc(q.title)}</h1>
+      ${d.description ? `<p class="qp__desc">${esc(d.description)}</p>` : ""}
+      <table class="qp__tab">
+        <thead><tr><th>Voce</th><th>Quantità</th><th>Prezzo</th><th>Totale</th></tr></thead>
+        <tbody>${d.lines.map((l) => `<tr><td><b>${esc(l.name)}</b>${l.desc ? `<small>${esc(l.desc)}</small>` : ""}</td><td>${qtyTxt(l)}</td><td>${eur(l.price)}${UNIT_SHORT[l.unit]}</td><td>${eur(lineTot(l))}</td></tr>`).join("")}</tbody>
+      </table>
+      <div class="qp__sum">${sumRows(d, c)}</div>
+      <div class="qp__cond">
+        <div><small>Tempi di consegna</small>${esc(d.delivery)}</div>
+        <div><small>Revisioni</small>${d.revisions} ${+d.revisions === 1 ? "revisione inclusa" : "revisioni incluse"}. Ulteriori revisioni quotate a parte.</div>
+        <div><small>Pagamento</small>${esc(d.payment)}${s.iban ? `<br />IBAN ${esc(s.iban)}` : ""}</div>
+        ${d.notes ? `<div><small>Note</small>${esc(d.notes)}</div>` : ""}
+      </div>
+      <div class="qp__sign"><div><small>Per ${esc(s.companyName)}</small><i></i></div><div><small>Per accettazione (data e firma)</small><i></i></div></div>
+      <footer class="qp__foot">${esc(s.footer)}${contacts ? `<br />${esc(s.companyName)} · ${contacts}` : ""}</footer>
+    </div>`;
+  const t = document.title;
+  document.title = `Preventivo ${q.code} ${q.data.company || q.client_name}`.trim();
+  window.print();
+  setTimeout(() => (document.title = t), 1500);
+}
+
+function waQuote() {
+  const q = qCur, d = q.data, c = calc(d), first = (q.client_name || "").split(" ")[0];
+  const txt = [
+    `Ciao${first ? " " + first : ""}, ecco il preventivo ${q.code}${q.title ? " per " + q.title : ""}:`, "",
+    ...d.lines.map((l) => `• ${l.name} — ${eur(lineTot(l))}`), "",
+    c.disc ? `Sconto: −${eur(c.disc)}` : "", c.urg ? `Urgenza: ${eur(c.urg)}` : "", c.iva ? `IVA 22%: ${eur(c.iva)}` : "",
+    `Totale: ${eur(c.total)}`, +d.deposit > 0 ? `Acconto ${d.deposit}% alla conferma: ${eur(c.dep)}` : "", "",
+    `${d.revisions} revisioni incluse · consegna ${d.delivery}.`, "Riccardo — RSPRODUCTION",
+  ].filter((x, i, a) => x !== "" || a[i - 1] !== "").join("\n");
+  window.open(`https://wa.me/${waNum(d.phone)}?text=${encodeURIComponent(txt)}`, "_blank");
+}
+
+// listino: pacchetti + tutte le voci, con ricerca
+function renderPick() {
+  const term = $("#qSearch").value.trim().toLowerCase();
+  const hit = (t) => !term || t.toLowerCase().includes(term);
+  const packs = PACKS.filter((p) => hit(p.n + " " + p.d));
+  let html = packs.length ? `<h3>Pacchetti</h3>` + packs.map((p) => `<button type="button" class="qpi" data-pack="${p.id}"><span><b>${esc(p.n)}</b><small>${esc(p.d)}</small></span><i>${eur(p.p)}${UNIT_SHORT[p.u]}</i></button>`).join("") : "";
+  let group = "";
+  for (const s of SERVICES) {
+    if (!hit(s.n + " " + s.g + " " + SECTION[s.s])) continue;
+    const g = `${SECTION[s.s]} · ${s.g}`;
+    if (g !== group) { html += `<h3>${esc(g)}</h3>`; group = g; }
+    html += `<button type="button" class="qpi" data-svc="${s.id}"><span><b>${esc(s.n)}</b></span><i>${s.from ? "da " : ""}${eur(s.p)}${UNIT_SHORT[s.u]}</i></button>`;
+  }
+  $("#qPickList").innerHTML = html || `<p class="muted">Niente con "${esc(term)}". Usa "Voce libera".</p>`;
+}
+$("#qAdd").addEventListener("click", () => { $("#qSearch").value = ""; renderPick(); $("#qPick").showModal(); });
+$("#qSearch").addEventListener("input", renderPick);
+$("#qPickClose").addEventListener("click", () => $("#qPick").close());
+$("#qPick").addEventListener("click", (e) => {
+  if (e.target.id === "qPick") return $("#qPick").close();
+  const b = e.target.closest(".qpi"); if (!b) return;
+  if (b.dataset.svc) addService(SVC.get(b.dataset.svc));
+  else { const p = PACKS.find((x) => x.id === b.dataset.pack); addLine({ name: p.n, desc: [p.d, "Include: " + p.inc.map((id) => SVC.get(id)?.n).filter(Boolean).join(", ")].join(" "), unit: p.u, price: p.p }); }
+  b.classList.add("is-added"); toast("Aggiunto ✓");
+});
+$("#qAddFree").addEventListener("click", () => { addLine({ name: "Nuova voce", unit: "fisso", price: 0 }); $("#qLines").lastElementChild.querySelector(".qline__name").select(); });
+
+$("#qSave").addEventListener("click", () => saveQuote());
+$("#qPdf").addEventListener("click", async () => { if (qDirty) await saveQuote(true); printQuote(); });
+$("#qWa").addEventListener("click", async () => { if (qDirty) await saveQuote(true); waQuote(); });
+$("#qDup").addEventListener("click", () => { const c = JSON.parse(JSON.stringify(qCur)); Object.assign(c, { id: null, code: nextCode(), status: "bozza", created_at: new Date().toISOString() }); openQuote(c); toast("Copia creata: modificala e salva"); });
+$("#qBack").addEventListener("click", async () => {
+  if (qDirty && (qCur.data.lines.length || qCur.client_name || qCur.title)) await saveQuote(true);
+  const from = qCur.brief_id && current?.id === qCur.brief_id;
+  qCur = null; from ? openDetail(current.id) : openQuotes();
+});
+$("#qDel").addEventListener("click", async () => {
+  if (!qCur.id || !confirm(`Eliminare il preventivo ${qCur.code}? Non si può annullare.`)) return;
+  if (!DEMO) { const { error } = await sb.from("quotes").delete().eq("id", qCur.id); if (error) return toast("Non eliminato"); }
+  quotes = quotes.filter((q) => q.id !== qCur.id); qCur = null; toast("Eliminato"); openQuotes();
+});
+$("#addQuoteBtn").addEventListener("click", () => openQuote(newQuote()));
+$("#qTabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; qFilter = b.dataset.k; renderQuotes(); });
+$("#qCards").addEventListener("click", (e) => { const c = e.target.closest(".card"); if (c) openQuote(quotes.find((q) => q.id === c.dataset.id)); });
+
+// dati aziendali e condizioni predefinite
+$("#qSetBtn").addEventListener("click", () => {
+  document.querySelectorAll("#qSetForm [data-k]").forEach((el) => (el.value = qSet[el.dataset.k] ?? ""));
+  $("#qSetDlg").showModal();
+});
+$("#qSetClose").addEventListener("click", () => $("#qSetDlg").close());
+$("#qSetForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  document.querySelectorAll("#qSetForm [data-k]").forEach((el) => (qSet[el.dataset.k] = el.type === "number" ? +el.value || 0 : el.value.trim()));
+  if (!DEMO) { const { error } = await sb.from("quote_settings").upsert({ id: 1, data: qSet }); if (error) return toast("Non salvato, riprova"); }
+  $("#qSetDlg").close(); toast("Salvato ✓");
+});
+
+// dal brief: crea un preventivo già compilato, o apri quelli esistenti
+function briefQuotesHtml(b) {
+  const mine = quotes.filter((q) => q.brief_id === b.id);
+  return `<button type="button" class="qfrom" data-newq><span>📄</span>${mine.length ? "Nuovo preventivo" : "Crea preventivo"}</button>` +
+    mine.map((q) => `<button type="button" class="qfrom qfrom--old" data-q="${q.id}"><span>${esc(q.code)}</span>${eur(q.total)} · ${qLabel(q.status)}</button>`).join("");
+}
+$("#dQuotes").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || !current) return;
+  if (b.dataset.q) return openQuote(quotes.find((q) => q.id === b.dataset.q));
+  openQuote(newQuote(current));
+});
 
 init();

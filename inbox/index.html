@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="inbox.css?v=9" />
+  <link rel="stylesheet" href="inbox.css?v=10" />
 </head>
 <body>
   <!-- LOGIN -->
@@ -71,6 +71,7 @@
       <h2 id="dWho"></h2>
       <p class="contact" id="dContact"></p>
       <div class="actions" id="dActions"></div>
+      <div class="qfroms" id="dQuotes"></div>
       <h3>Stato</h3>
       <div class="status" id="dStatus"></div>
       <h3>Brief</h3>
@@ -204,8 +205,114 @@
   </section>
 
   <!-- BARRA IN BASSO -->
+  <!-- PREVENTIVI -->
+  <section class="screen" id="quotes" hidden>
+    <header class="top">
+      <div>
+        <h1>Preventivi</h1>
+        <p class="muted" id="qCount"></p>
+      </div>
+      <div class="qtop-btns">
+        <button class="icon-btn" id="qSetBtn" aria-label="Dati aziendali e condizioni">⚙</button>
+        <button class="icon-btn icon-btn--accent" id="addQuoteBtn" aria-label="Nuovo preventivo">＋</button>
+      </div>
+    </header>
+    <nav class="tabs" id="qTabs"></nav>
+    <ul class="cards" id="qCards"></ul>
+    <p class="empty muted" id="qEmpty" hidden>Nessun preventivo qui.<br />Tocca ＋ oppure apri un brief e premi "Preventivo".</p>
+  </section>
+
+  <!-- EDITOR PREVENTIVO -->
+  <section class="screen" id="quoteForm" hidden>
+    <header class="top top--detail">
+      <button class="icon-btn" id="qBack" aria-label="Indietro">‹</button>
+      <span class="muted" id="qCode"></span>
+      <button class="icon-btn icon-btn--danger" id="qDel" aria-label="Elimina" hidden>🗑</button>
+    </header>
+    <div class="wform qform" id="qForm">
+      <div class="status" id="qStatus"></div>
+      <h3>Cliente</h3>
+      <label>Nome e cognome<input data-f="client_name" maxlength="120" placeholder="Es. Marco Rossi" /></label>
+      <label>Artista / azienda<input data-d="company" maxlength="120" placeholder="Es. Kiane" /></label>
+      <div class="qrow">
+        <label>Telefono<input data-d="phone" type="tel" inputmode="tel" /></label>
+        <label>Email<input data-d="email" type="email" inputmode="email" /></label>
+      </div>
+      <h3>Progetto</h3>
+      <label>Titolo<input data-f="title" maxlength="140" placeholder="Es. Videoclip — Silvio" /></label>
+      <label>Descrizione <span class="muted">(facoltativa, va nel PDF)</span><textarea data-d="description" rows="3"></textarea></label>
+      <h3>Tipo di produzione</h3>
+      <div class="status qprods" id="qProds"></div>
+      <div class="qvariants" id="qVariants"></div>
+      <h3>Voci</h3>
+      <ul class="qlines" id="qLines"></ul>
+      <div class="qrow">
+        <button type="button" class="btn btn--ghost" id="qAdd">＋ Dal listino</button>
+        <button type="button" class="btn btn--ghost" id="qAddFree">＋ Voce libera</button>
+      </div>
+      <h3>Sconti e maggiorazioni</h3>
+      <div class="qrow">
+        <label>Sconto %<input data-d="discPct" type="number" inputmode="decimal" min="0" max="100" /></label>
+        <label>Sconto €<input data-d="discEur" type="number" inputmode="decimal" min="0" /></label>
+      </div>
+      <label class="wcheck"><input type="checkbox" data-d="urgency" /> Urgenza (+<span id="qUrgPct"></span>%)</label>
+      <h3>Imposte</h3>
+      <label class="wcheck"><input type="checkbox" data-d="iva" /> IVA 22%</label>
+      <label class="wcheck"><input type="checkbox" data-d="rit" /> Ritenuta d'acconto 20%</label>
+      <p class="muted">Attiva solo quello che vale per il tuo regime fiscale: nel dubbio chiedi al commercialista.</p>
+      <h3>Condizioni</h3>
+      <div class="qrow">
+        <label>Acconto %<input data-d="deposit" type="number" inputmode="decimal" min="0" max="100" /></label>
+        <label>Revisioni incluse<input data-d="revisions" type="number" inputmode="numeric" min="0" /></label>
+      </div>
+      <label>Tempi di consegna<input data-d="delivery" maxlength="160" /></label>
+      <label>Pagamento<textarea data-d="payment" rows="3"></textarea></label>
+      <label>Validità (giorni)<input data-d="validity" type="number" inputmode="numeric" min="1" /></label>
+      <label>Note per il cliente <span class="muted">(facoltative)</span><textarea data-d="notes" rows="3"></textarea></label>
+      <div class="qsum" id="qSum"></div>
+      <div class="qrow">
+        <button type="button" class="btn btn--ghost" id="qPdf">📄 PDF</button>
+        <button type="button" class="btn btn--ghost" id="qWa">💬 WhatsApp</button>
+      </div>
+      <button type="button" class="btn btn--ghost" id="qDup">Duplica preventivo</button>
+    </div>
+    <div class="qbar"><span>Totale <b id="qTotBar"></b></span><button type="button" class="btn btn--small" id="qSave">Salva</button></div>
+  </section>
+
+  <!-- LISTINO (scelta voci) -->
+  <dialog class="sheet qpick" id="qPick">
+    <div class="qpick__top">
+      <input id="qSearch" type="search" placeholder="Cerca: drone, stylist, color…" autocomplete="off" />
+      <button type="button" class="icon-btn" id="qPickClose" aria-label="Chiudi">✕</button>
+    </div>
+    <div class="qpick__list" id="qPickList"></div>
+  </dialog>
+
+  <!-- DATI AZIENDALI E CONDIZIONI PREDEFINITE -->
+  <dialog class="sheet qpick" id="qSetDlg">
+    <div class="qpick__top"><b>Dati nel PDF e condizioni predefinite</b><button type="button" class="icon-btn" id="qSetClose" aria-label="Chiudi">✕</button></div>
+    <form class="wform qpick__list" id="qSetForm">
+      <label>Nome<input data-k="companyName" /></label>
+      <label>Sottotitolo<input data-k="tagline" /></label>
+      <label>Indirizzo<input data-k="address" placeholder="Via, CAP, Città" /></label>
+      <div class="qrow"><label>Partita IVA<input data-k="vatNumber" /></label><label>Codice fiscale<input data-k="taxCode" /></label></div>
+      <div class="qrow"><label>Email<input data-k="email" type="email" /></label><label>Telefono<input data-k="phone" type="tel" /></label></div>
+      <label>Sito / Instagram<input data-k="website" /></label>
+      <label>IBAN<input data-k="iban" /></label>
+      <div class="qrow"><label>Acconto %<input data-k="deposit" type="number" /></label><label>Revisioni<input data-k="revisions" type="number" /></label></div>
+      <div class="qrow"><label>Urgenza %<input data-k="urgency" type="number" /></label><label>Validità (giorni)<input data-k="validity" type="number" /></label></div>
+      <label>Tempi di consegna<input data-k="delivery" /></label>
+      <label>Pagamento<textarea data-k="payment" rows="3"></textarea></label>
+      <label>Nota in fondo al PDF<textarea data-k="footer" rows="3"></textarea></label>
+      <button class="btn" type="submit">Salva</button>
+    </form>
+  </dialog>
+
+  <div class="qprint" id="qPrint"></div>
+
   <nav class="bottombar" id="bottombar" hidden>
     <button data-go="list" class="is-on">📥<span>Brief</span></button>
+    <button data-go="quotes">📄<span>Preventivi</span></button>
     <button data-go="works">🎬<span>Lavori</span></button>
     <button data-go="team">🙋<span>Team</span><i class="bb-badge" id="teamBadge" hidden></i></button>
     <button data-go="stats">📈<span>Visite</span></button>
@@ -221,6 +328,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="inbox.js?v=10"></script>
+  <script type="module" src="inbox.js?v=12"></script>
 </body>
 </html>

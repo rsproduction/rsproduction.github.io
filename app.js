@@ -88,7 +88,7 @@
       artist: right.length ? left.trim() : "Instagram", title: (right.length ? right.join(" — ") : line || "Nuovo post").slice(0, 48), credit: null, credits: [] });
   }
   WORKS.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-  const totalViews = WORKS.filter((w) => !w.credit).reduce((s, w) => s + (w.views || 0), 0); // solo regia
+  const totalViews = WORKS.reduce((s, w) => s + (w.views || 0), 0); // tutti i video, anche quelli con un altro ruolo
   const poster = (w) => w.cover || (w.youtube ? thumb(w.youtube) : null);
 
   // ── Testi animati: spezza in parole/lettere
@@ -165,7 +165,7 @@
   // All'apertura mostra subito il numero vero (chiesto a YouTube tramite la funzione "views"), senza contare da zero.
   // Poi sale di una visualizzazione alla volta al ritmo reale, e ogni minuto si riallinea al dato di YouTube.
   const statEl = $("#statViews");
-  const sumViews = () => WORKS.filter((w) => !w.credit).reduce((s, w) => s + (w.views || 0), 0);
+  const sumViews = () => WORKS.reduce((s, w) => s + (w.views || 0), 0);
   // in migliaia (85.841K): il numero cambia solo quando si aggiunge un migliaio, con un breve lampo
   const paint = (n) => {
     const txt = Math.floor(n / 1000).toLocaleString("it-IT") + "K";

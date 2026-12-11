@@ -2,19 +2,41 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>https://rsproduction.it/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-11</lastmod>
   </url>
   <url>
     <loc>https://rsproduction.it/lavori/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-11</lastmod>
   </url>
   <url>
     <loc>https://rsproduction.it/produzione-videoclip/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-11</lastmod>
   </url>
   <url>
     <loc>https://rsproduction.it/riccardo-santovito/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-11</lastmod>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/poison-le-one-rrari-dal-tacco-di-pinto-kelly-feat-le-one-rrari-dal-tacco-dipinto/</loc>
+    <lastmod>2026-12-11</lastmod>
+    <video:video>
+      <video:thumbnail_loc>https://i.ytimg.com/vi/QH6elodtFWI/hqdefault.jpg</video:thumbnail_loc>
+      <video:title>KELLY feat. Le-one, RRARI DAL TACCO, Dipinto — POISON, LE ONE, RRARI DAL TACCO, DI PINTO</video:title>
+      <video:description>KELLY feat. Le-one, RRARI DAL TACCO, Dipinto di POISON, LE ONE, RRARI DAL TACCO, DI PINTO (2026): videoclip diretto da Riccardo Santovito.</video:description>
+      <video:player_loc>https://www.youtube.com/embed/QH6elodtFWI</video:player_loc>
+      <video:publication_date>2026-12-11T12:00:00+01:00</video:publication_date>
+    </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/manu-t4l-envy-preem-nto-dolce-e-gabbana/</loc>
+    <lastmod>2026-12-11</lastmod>
+    <video:video>
+      <video:thumbnail_loc>https://i.ytimg.com/vi/33dcfu2omOA/hqdefault.jpg</video:thumbnail_loc>
+      <video:title>Dolce &amp; Gabbana — Manu T4L, Envy, Preem, Ntò</video:title>
+      <video:description>Dolce &amp; Gabbana di Manu T4L, Envy, Preem, Ntò (2026): videoclip diretto da Riccardo Santovito.</video:description>
+      <video:player_loc>https://www.youtube.com/embed/33dcfu2omOA</video:player_loc>
+      <video:publication_date>2026-12-11T12:00:00+01:00</video:publication_date>
+    </video:video>
   </url>
   <url>
     <loc>https://rsproduction.it/lavori/kiane-silvio/</loc>
@@ -157,6 +179,17 @@
       <video:description>Diego di Le One, NiceKidd (2025): videoclip diretto da Riccardo Santovito.</video:description>
       <video:player_loc>https://www.youtube.com/embed/ia85JHozsP8</video:player_loc>
       <video:publication_date>2025-11-14T12:00:00+01:00</video:publication_date>
+    </video:video>
+  </url>
+  <url>
+    <loc>https://rsproduction.it/lavori/ulahaine-opposto-rmx/</loc>
+    <lastmod>2025-09-19</lastmod>
+    <video:video>
+      <video:thumbnail_loc>https://i.ytimg.com/vi/sZ3hdo6RmoU/hqdefault.jpg</video:thumbnail_loc>
+      <video:title>Opposto rmx — Ulahaine</video:title>
+      <video:description>Opposto rmx di Ulahaine (2025): videoclip diretto da Riccardo Santovito.</video:description>
+      <video:player_loc>https://www.youtube.com/embed/sZ3hdo6RmoU</video:player_loc>
+      <video:publication_date>2025-09-19T12:00:00+01:00</video:publication_date>
     </video:video>
   </url>
   <url>

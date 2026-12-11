@@ -8,7 +8,7 @@
 window.SITE = {
   name: "Riccardo Santovito",
   role: "Regista",
-  email: "info.rsproduction.gfv@gmail.com",
+  email: "info@rsproduction.it",
   instagram: "https://www.instagram.com/_rsproduction_/",
   totalViewsLabel: "100M+",
   // I post Instagram pubblicati da questa data in poi entrano da soli nella griglia Lavori

@@ -599,7 +599,7 @@ const timed = (l) => l.unit === "giorno" || l.unit === "ora";
 const lineTot = (l) => r2((+l.price || 0) * (+l.qty || 0) * (timed(l) ? (+l.days || 0) : 1));
 const QSET0 = {
   companyName: "RSPRODUCTION", tagline: "Casa di produzione · Milano — Napoli", address: "", vatNumber: "", taxCode: "",
-  email: CONFIG.ownerEmail, phone: "", website: "rsproduction.it", iban: "",
+  email: "info@rsproduction.it", phone: "", website: "rsproduction.it", iban: "",
   deposit: 50, revisions: 2, urgency: 25, validity: 30,
   delivery: "7–14 giorni lavorativi dalla data di ripresa",
   payment: "Acconto alla conferma del preventivo, saldo alla consegna del materiale finale. Pagamento tramite bonifico bancario.",

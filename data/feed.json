@@ -1,6 +1,38 @@
 {
-  "updated": "2026-12-11T07:34:53.702Z",
+  "updated": "2026-12-12T07:17:25.314Z",
   "instagram": [
+    {
+      "id": "17935872912165172",
+      "type": "REEL",
+      "date": "2026-12-11T17:04:38+0000",
+      "caption": "BACKSTAGE — poisonbeatz FEAT. le_one_ rraridaltacco _dipinto____ \n\nKELLY FUORI ORA OVUNQUE 👜🍾\n\n#BehindTheScenes #ItalianRap #MusicVideo #RapItaliano #videomaking",
+      "permalink": "https://www.instagram.com/reel/Dg0OKS3hS4g/",
+      "image": "assets/ig/17935872912165172.jpg"
+    },
+    {
+      "id": "18082171454762401",
+      "type": "REEL",
+      "date": "2026-12-11T14:53:22+0000",
+      "caption": "Vlog for mvkilla x fire_london 🎥 Shot & edited by me.\n\nBam MV Killa ft. Guè",
+      "permalink": "https://www.instagram.com/reel/Dgz_AnEBPNp/",
+      "image": "assets/ig/18082171454762401.jpg"
+    },
+    {
+      "id": "17980817454168741",
+      "type": "REEL",
+      "date": "2026-12-11T12:00:03+0000",
+      "caption": "BACKSTAGE manut4l im_envy_ ntoriginal 9preem DOLCE & GABBANA FUORI ORA OVUNQUE\n#BehindTheScenes #ItalianRap #MusicVideo #RapItaliano #videomaking",
+      "permalink": "https://www.instagram.com/reel/DgzrOveBTQ0/",
+      "image": "assets/ig/17980817454168741.jpg"
+    },
+    {
+      "id": "18445046101177652",
+      "type": "CAROUSEL_ALBUM",
+      "date": "2026-12-11T11:03:42+0000",
+      "caption": "MALSHO - SAINT LAURENT prod. logos.lux \n\nPRODUCED BY _rsproduction_ \nDIRECTED BY _rsproduction_ & malsho_official \n\nDOP & PHOTOGRAPHER: Vittorio vittorio_cicciarello \n1ST AC: _rsproduction_ \nDOP & PHOTO ASSISTANT: ricci_foto \nEDIT & COLOR: _rsproduction_",
+      "permalink": "https://www.instagram.com/p/DgySQpPjObF/",
+      "image": "assets/ig/18445046101177652.jpg"
+    },
     {
       "id": "18157949320557523",
       "type": "CAROUSEL_ALBUM",
@@ -32,45 +64,13 @@
       "caption": "KIANE - SILVIO prod. manuelerrym \n-\nVIDEOCLIP BY RSPRODUCTION\n1AC: RICCARDO SANTOVITO\nVFX ARTIST: riky.b_333 \nSTYLIST: paolopicardi_ 80022lab",
       "permalink": "https://www.instagram.com/p/DgPvtVRjFR7/",
       "image": "assets/ig/18457851130124229.jpg"
-    },
-    {
-      "id": "18199817242385085",
-      "type": "CAROUSEL_ALBUM",
-      "date": "2026-10-29T12:37:24+0000",
-      "caption": "PARIS BOY FEAT. NTO DESCARADA\nDirected by: rsproduction\nDOP: vittorio_cicciarello \nProduced by: manut4l alexkillermusic\nAssistants: mikdimaio djflipstar \nBackstage: rosselloskiii",
-      "permalink": "https://www.instagram.com/p/DfFBhSnDFRV/",
-      "image": "assets/ig/18199817242385085.jpg"
-    },
-    {
-      "id": "17914293567283235",
-      "type": "REEL",
-      "date": "2026-10-26T16:08:42+0000",
-      "caption": "VIDEO COMPLETO SUL MIO PROFILO",
-      "permalink": "https://www.instagram.com/reel/De9rPnEsNgK/",
-      "image": "assets/ig/17914293567283235.jpg"
-    },
-    {
-      "id": "18138827374714714",
-      "type": "REEL",
-      "date": "2026-10-26T15:54:34+0000",
-      "caption": "MALSHO - TORRE EIFFEL",
-      "permalink": "https://www.instagram.com/reel/De9plPrsE_I/",
-      "image": "assets/ig/18138827374714714.jpg"
-    },
-    {
-      "id": "18111137819351657",
-      "type": "REEL",
-      "date": "2026-10-25T19:52:11+0000",
-      "caption": "IN ITALIA\n\nUn Paese diviso. Una realtà che non si può ignorare.\n\nDa un’idea di _rsproduction_ e davide_scafa\n\nRegia: _rsproduction_ & davide_scafa\nRiprese e montaggio: _rsproduction_\nTesto e voce: davide_scafa\nAudio: __.graziano.__ \nFoto Copertina: vittorio_cicciarello \n\n#InItalia #RSProduction #Monologo #davidescafa",
-      "permalink": "https://www.instagram.com/reel/De7c25xsk0e/",
-      "image": "assets/ig/18111137819351657.jpg"
     }
   ],
   "youtube": [],
   "views": {
     "EnIyi_trnuc": 28683902,
     "sHJ9Ov6MVjQ": 22945881,
-    "ia85JHozsP8": 9186615,
+    "ia85JHozsP8": 9195801,
     "Ui6Fvzbjbek": 8186541,
     "ejGwacs9oRE": 5678612,
     "KKJ6U8KR_LU": 5252301,
@@ -96,6 +96,6 @@
   },
   "igStatus": {
     "ok": true,
-    "lastOk": "2026-12-11"
+    "lastOk": "2026-12-12"
   }
 }

@@ -77,6 +77,15 @@ async function enter(c) {
 $("#gateGo").onclick = async () => { $("#gateErr").textContent = ""; try { await enter($("#gateCode").value); goHome(); } catch (e) { $("#gateErr").textContent = e.message; } };
 $("#gateCode").addEventListener("keydown", (e) => e.key === "Enter" && $("#gateGo").click());
 
+// audio: su iPhone il suono delle pagine web è muto col tasto silenzioso, e l'audio parte solo da un tocco
+try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+function unlockAudio() {
+  P.actx ||= new (window.AudioContext || window.webkitAudioContext)();
+  if (P.actx.state !== "running") P.actx.resume().catch(() => {});
+  try { const b = P.actx.createBuffer(1, 1, 22050), s = P.actx.createBufferSource(); s.buffer = b; s.connect(P.actx.destination); s.start(0); } catch {}
+}
+for (const ev of ["pointerdown", "touchend", "click"]) document.addEventListener(ev, unlockAudio, { capture: true, passive: true });
+
 async function init() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   loadFonts(); loadFontList();
@@ -283,6 +292,14 @@ $("#crea").onclick = async () => {
       work.off();
       if (e.name === "AbortError") return startPreviews();
       if (!S.mine) { if (!(await ask(e.message + " Creo i Reel senza testo?", "Crea senza testo"))) return startPreviews(); }
+    }
+    // dopo la trascrizione ti faccio vedere il testo: lo correggi (il rap sul beat lo sbaglia spesso), poi lo aggancio a tempo
+    if (!S.mine && heardOk?.length) {
+      let out = "", last = 0, n = 0;
+      for (const w of heardOk) { if (out && (w.s - last > 0.7 || n >= 7)) { out += "\n"; n = 0; } else if (out) out += " "; out += w.w; last = w.e; n++; }
+      $("#paste").value = out; setMine(true); startPreviews();
+      $("#paste").scrollIntoView({ block: "center", behavior: "smooth" });
+      return toast("Ecco il testo che ho sentito: correggi le parole sbagliate, poi tocca «Crea».", 6000);
     }
     S.words = S.mine ? (heardOk && align(text, heardOk, S.audio.duration)) || estimate(text, S.an) : heardOk || [];
     work.on("Creo i Reel"); work.set(0.5);

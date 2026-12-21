@@ -1,8 +1,8 @@
 // REEL MAKER web — service worker: l'app si apre anche senza rete (tranne trascrizione al primo uso e Pubblica).
 // File dell'app: prima la rete (così gli aggiornamenti arrivano subito), poi la copia salvata.
 // Librerie e font esterni: prima la copia salvata.
-const CACHE = "reelmaker-v5";
-const SHELL = ["./", "index.html", "app.css?v=5", "app.js?v=5", "config.js", "media.js", "director.js", "aura.js", "textlib.js", "fonts.json", "render.js", "export.js", "marimar.js", "asr-worker.js",
+const CACHE = "reelmaker-v6";
+const SHELL = ["./", "index.html", "app.css?v=6", "app.js?v=6", "config.js", "media.js", "director.js", "aura.js", "textlib.js", "fonts.json", "render.js", "export.js", "marimar.js", "asr-worker.js",
   "vendor/mediabunny.min.mjs", "manifest.webmanifest", "icon-192.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));

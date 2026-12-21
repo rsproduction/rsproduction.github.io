@@ -2,6 +2,7 @@
 import { FN, FN_HEADERS } from "./config.js";
 import { probe, loadAudio, analyse, to16k, fromWhisper, align, estimate, slice } from "./media.js";
 import { makeReels, regenerate, at } from "./director.js";
+import { makeAura } from "./aura.js";
 import { STYLES, W, H, drawFrame, drawSample, loadFonts, wordAt } from "./render.js";
 import { exportReel, support, forget as forgetSinks } from "./export.js";
 import { M, QUANDO, NET_NAME, connect, forget as forgetMarimar, refresh, label, send, setCode } from "./marimar.js";
@@ -33,7 +34,8 @@ const S = { mode: "video", file: null, info: null, part: [0, 0], clips: [], clip
 if (S.style === "null") S.style = null;
 const saveOpts = () => localStorage.setItem("rm_regolazioni", JSON.stringify(S.opts));
 const master = () => ({ mode: S.mode, dur: S.audio.duration, an: S.an, words: S.words, clips: S.mode === "video" ? [{ duration: S.info.duration }] : S.clipInfo, partStart: S.part[0], style: S.style, opts: S.opts });
-const files = () => (S.mode === "video" ? [S.file] : S.clips);
+const files = () => (S.mode === "video" ? [S.file] : S.mode === "aura" ? [...AU.clips.map((c) => c.file), AU.A.file] : S.clips);
+const AU = { A: null, clips: [], song: null, songFromVideo: false, loading: 0, hint: false }; // AURA EDITS
 if (LOCAL) window.__rm = S; // solo in prova sul Mac
 
 // ── cerchio di lavoro (come la schermata "Working" dell'app)
@@ -335,10 +337,10 @@ function openResults(focus = 0) {
     <div class="page" data-i="${i}">
       <canvas width="720" height="1280"></canvas>
       <svg class="paused" hidden><use href="#i-play"/></svg>
-      <div class="info"><span class="n">${r.n} di ${total}</span><span class="t">${esc(r.title || "Reel " + r.n)}</span>
-        <span class="m">${Math.round(r.dur)} s · ${esc(STYLES[r.style].name)}${S.blobs.has(r.id) ? " · salvato" : ""}</span><span class="h">Tocca una parola per cambiarla</span></div>
+      <div class="info"><span class="n">${r.aura != null ? "AURA EDIT " : ""}${r.n} di ${total}</span><span class="t">${esc(r.title || "Reel " + r.n)}</span>
+        <span class="m">${meta(r)}</span>${r.aura != null ? "" : `<span class="h">Tocca una parola per cambiarla</span>`}</div>
       <div class="acts">
-        <button class="act" data-a="style"><span>${ico("text")}</span>Stile</button>
+        ${r.aura != null ? "" : `<button class="act" data-a="style"><span>${ico("text")}</span>Stile</button>`}
         <button class="act" data-a="regen"><span>${ico("regen")}</span>Rigenera</button>
         <button class="act save" data-a="save"><span>${ico("down")}</span>Salva</button>
       </div>
@@ -352,8 +354,8 @@ function openResults(focus = 0) {
       if (wi != null) { pause(true); return openWord(i, wi); }
       P.i === i && P.playing ? pause(true) : play(i);
     };
-    pg.querySelector('[data-a="style"]').onclick = () => openStyleSheet(i);
-    pg.querySelector('[data-a="regen"]').onclick = () => { const r = regenerate(master(), S.reels[i]); S.reels[i] = r; count("generati", 1); refreshPage(i); play(i); };
+    pg.querySelector('[data-a="style"]')?.addEventListener("click", () => openStyleSheet(i));
+    pg.querySelector('[data-a="regen"]').onclick = () => { const o = S.reels[i], r = o.aura != null ? makeAura(AU.A, AU.clips, AU.songData, o.variant + 3, o.n) : regenerate(master(), o); S.reels[i] = r; count("generati", 1); refreshPage(i); play(i); };
     pg.querySelector('[data-a="save"]').onclick = () => { pause(true); saveReels([S.reels[i]]); };
     still(i);
   });
@@ -362,10 +364,11 @@ function openResults(focus = 0) {
   document.querySelectorAll(".page").forEach((p) => io.observe(p));
   $("#pager").scrollTop = focus * $("#pager").clientHeight;
 }
+const meta = (r) => `${Math.round(r.dur)} s · ${r.aura != null ? "aura💫" : STYLES[r.style].name}${S.blobs.has(r.id) ? " · salvato" : ""}`;
 function refreshPage(i) {
   const r = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
   pg.querySelector(".t").textContent = r.title || "Reel " + r.n;
-  pg.querySelector(".m").textContent = `${Math.round(r.dur)} s · ${STYLES[r.style].name}${S.blobs.has(r.id) ? " · salvato" : ""}`;
+  pg.querySelector(".m").textContent = meta(r);
 }
 /** Primo fotogramma con testo, finché la pagina non è quella attiva. */
 async function still(i) {
@@ -388,7 +391,7 @@ async function play(i) {
   const startAt = P.t >= reel.dur - 0.1 ? 0 : P.t;
   const v = videoFor(first.clip); await seek(v, first.src);
   if (P.i !== i) return;
-  const src = P.actx.createBufferSource(); src.buffer = slice(S.audio, reel.a, reel.b, 0.005); src.connect(P.actx.destination);
+  const src = P.actx.createBufferSource(); src.buffer = reel.audio || slice(S.audio, reel.a, reel.b, 0.005); src.connect(P.actx.destination);
   P.src = src; P.t0 = P.actx.currentTime + 0.05 - startAt; src.start(P.actx.currentTime + 0.05, startAt); P.playing = true;
   src.onended = () => { if (P.src === src && P.playing) { P.t = 0; play(i); } }; // in loop, come nell'app
   const loop = () => {
@@ -416,6 +419,48 @@ function stopPlayer(reset = true) {
 }
 $("#pager").addEventListener("scroll", () => { if (P.playing) { /* la pagina nuova parte da sola */ } }, { passive: true });
 $("#resClose").onclick = async () => { if (await ask("Tornare all'inizio? I Reel non salvati si perdono.", "Torna all'inizio")) { S.reels = []; S.blobs.clear(); goHome(); } };
+
+// ── AURA EDITS (come AuraSheet dell'app)
+$("#goAura").onclick = () => { AU.hint = false; auraUi(); $("#aura").showModal(); };
+$("#auraClose").onclick = () => $("#aura").close();
+const mark = (row, on) => { $(row).classList.toggle("on", !!on); $(row + " .end use").setAttribute("href", on ? "#i-check" : "#i-next"); };
+function auraMissing() {
+  if (AU.loading) return "Sto caricando…";
+  if (!AU.A) return "Scegli il video aura."; if (!AU.song) return "Scegli la canzone."; return null;
+}
+function auraUi() {
+  $("#aVidSub").textContent = AU.A ? "Video scelto" : "Il momento con aura: parte con il suo audio";
+  $("#aVidLbl").textContent = AU.A ? "Cambia video" : "Scegli il video aura"; mark("#aVidRow", AU.A);
+  const n = AU.clips.length;
+  $("#aClipsSub").textContent = n ? (n === 1 ? "1 clip scelta" : `${n} clip scelte`) : "Facoltative: senza clip uso il video aura";
+  $("#aClipsLbl").textContent = n ? "Cambia clip" : "Scegli le clip"; mark("#aClipsRow", n);
+  $("#aSongSub").textContent = AU.song ? (AU.songFromVideo ? "Audio di " : "") + AU.song.name.replace(/\.[^.]+$/, "") : "Parte dal drop, dopo il video aura";
+  mark("#aSongRow", AU.song && !AU.songFromVideo); mark("#aSongVidRow", AU.song && AU.songFromVideo);
+  const m = auraMissing(); $("#auraWhy").hidden = !(m && (AU.hint || AU.loading)); $("#auraWhy").textContent = m || "";
+  $("#auraGo").classList.toggle("dim", !!m);
+}
+async function pickOne(f, check) { AU.loading++; auraUi(); try { const p = await probe(f); check(p); return p; } catch (e) { fail(e, "Non riesco ad aprire questo file."); return null; } finally { AU.loading--; auraUi(); } }
+$("#pickAura").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  const p = await pickOne(f, (p) => { if (!p.hasVideo) throw new Error("Nel file non c'è video."); }); if (p) { AU.A = { file: f, info: p }; auraUi(); } };
+$("#pickAuraClips").onchange = async (e) => { const fs = [...e.target.files].slice(0, 40); e.target.value = ""; if (!fs.length) return;
+  AU.loading++; auraUi(); const ok = [];
+  for (const f of fs) { try { const p = await probe(f); if (p.hasVideo && p.duration > 0.3) ok.push({ file: f, info: p }); } catch {} }
+  AU.loading--; AU.clips = ok; auraUi(); if (ok.length < fs.length) toast("Alcune clip non si aprono: le ho saltate.", 4000); };
+for (const [id, fromVideo] of [["#pickAuraSong", false], ["#pickAuraSongVid", true]]) $(id).onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  const p = await pickOne(f, (p) => { if (!p.hasAudio) throw new Error("In questo file non c'è audio."); }); if (p) { AU.song = f; AU.songFromVideo = fromVideo; auraUi(); } };
+$("#auraGo").onclick = async () => {
+  if (auraMissing()) { AU.hint = true; return auraUi(); }
+  $("#aura").close(); work.on("Leggo il video aura", "Tutto sul telefono. I tuoi video non escono da qui.");
+  try {
+    const intro = Math.min(AU.A.info.duration, 20);
+    AU.A.audio = AU.A.info.hasAudio ? await loadAudio(AU.A.file, 0, intro).catch(() => null) : null; work.set(0.3, "Leggo la canzone");
+    const sa = await loadAudio(AU.song); work.set(0.7, "Creo gli edit");
+    AU.songData = { audio: sa, an: analyse(sa) };
+    S.mode = "aura"; S.audio = sa; S.blobs.clear(); forgetSinks(); resetVideos();
+    S.reels = [0, 1, 2].map((v) => makeAura(AU.A, AU.clips, AU.songData, v, v + 1));
+    count("generati", 3); work.set(1); work.off(); openResults();
+  } catch (e) { work.off(); fail(e, "Non riesco a creare gli AURA EDITS."); }
+};
 
 // ── Cambia stile (di un Reel)
 let styleFor = 0;

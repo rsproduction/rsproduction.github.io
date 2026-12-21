@@ -43,8 +43,13 @@ export function drawFrame(ctx, reel, t, img, iw, ih) {
       // whip pan: copie scivolate e sfocate
       const p = 1 - since / 0.12, dir = hash(seg.t0) > 0.5 ? 1 : -1;
       for (let k = 0; k < 4; k++) drawCover(ctx, img, iw, ih, z, seg.dx, seg.dy, k ? 0.35 : 1, dir * p * (k * 70 + 40));
-    } else drawCover(ctx, img, iw, ih, z, seg.dx, seg.dy);
+    } else {
+      const look = reel.aura != null && t >= reel.aura - 0.001;
+      if (look) ctx.filter = "contrast(1.12) saturate(0.88) brightness(0.98)";
+      drawCover(ctx, img, iw, ih, z, seg.dx, seg.dy); ctx.filter = "none";
+    }
   }
+  if (reel.aura != null) { drawAura(ctx, reel, t, seg, since); ctx.restore(); return; }
   grade(ctx);
   // lampo bianco sui beat forti
   if (seg.fx === "flash" && !reel.calm && since < 0.12) { ctx.fillStyle = `rgba(255,255,255,${0.32 * (1 - since / 0.12)})`; ctx.fillRect(0, 0, W, H); }
@@ -56,6 +61,20 @@ export function drawFrame(ctx, reel, t, img, iw, ih) {
   }
   drawWords(ctx, reel, t, st);
   ctx.restore();
+}
+
+/** AURA EDITS: intro pulita, poi colore da edit + vignetta + bande nere; la scritta aura💫 al centro sempre. */
+const BAND = 1240;
+function drawAura(ctx, reel, t, seg, since) {
+  if (t >= reel.aura - 0.001) {
+    if (seg.fx === "flash" && since < 0.1) { ctx.fillStyle = `rgba(255,255,255,${0.22 * (1 - since / 0.1)})`; ctx.fillRect(0, 0, W, H); }
+    const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.22, W / 2, H / 2, H * 0.62);
+    v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.5)"); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+    const bh = (H - BAND) / 2; ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, bh); ctx.fillRect(0, H - bh, W, bh);
+  }
+  ctx.font = "700 68px -apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
+  ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 14; ctx.fillText("aura💫", W / 2, H / 2); ctx.shadowBlur = 0;
 }
 
 function grade(ctx) {

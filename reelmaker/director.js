@@ -50,7 +50,7 @@ function windows(m, count, seed, avoid = []) {
 }
 const snap = (beats, t) => { let b = null; for (const x of beats) if (Math.abs(x - t) < 0.6 && (b === null || Math.abs(x - t) < Math.abs(b - t))) b = x; return b; };
 
-function plan(m, a, b, seed, n) {
+export function plan(m, a, b, seed, n) {
   const r = rng(seed), dur = b - a, o = m.opts || {};
   const style = m.style || Object.keys(STYLES)[Math.floor(r() * Object.keys(STYLES).length)], st = STYLES[style]; // nessuno stile = Sorprendimi
   if (o.beatSync === false) { m = { ...m, an: { ...m.an, beats: Array.from({ length: Math.ceil(m.dur / 0.6) }, (_, i) => i * 0.6), strong: [] } }; }

@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block" />
-  <link rel="stylesheet" href="app.css?v=3" />
+  <link rel="stylesheet" href="app.css?v=4" />
   <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
 </head>
 <body>
@@ -71,6 +71,11 @@
     <button class="rowcard mt18" id="goMontaggi">
       <span class="ibox"><svg><use href="#i-film"/></svg></span>
       <span class="txt"><b class="wide t16">MONTAGGI</b><small>Clip + canzone, a tempo e con il testo</small></span>
+      <svg class="chev"><use href="#i-next"/></svg>
+    </button>
+    <button class="rowcard mt10" id="goAura">
+      <span class="ibox">💫</span>
+      <span class="txt"><b class="wide t16">AURA EDITS</b><small>Video aura + canzone che parte sul drop</small></span>
       <svg class="chev"><use href="#i-next"/></svg>
     </button>
     <div class="grow"></div>
@@ -165,6 +170,27 @@
     <div class="sheet-foot"><p class="missing" id="montaWhy" hidden></p><button class="big" id="monta">Monta</button></div>
   </dialog>
 
+  <!-- AURA EDITS -->
+  <dialog class="sheet full" id="aura">
+    <div class="sheet-bar"><button class="tbtn" id="auraClose">Chiudi</button></div>
+    <div class="sheet-body gap26">
+      <div><p class="wide t26">AURA <span class="o">EDITS</span></p>
+        <p class="sub">Parte il tuo video con la scritta aura💫, poi stacco secco sulla canzone con l'edit a tempo.</p></div>
+      <div class="step"><div class="stephead"><b class="num">1</b><span><b>Il video aura</b><small id="aVidSub">Il momento con aura: parte con il suo audio</small></span></div>
+        <label class="pickrow" for="pickAura" id="aVidRow"><span class="ic">✨</span><span id="aVidLbl">Scegli il video aura</span><svg class="end"><use href="#i-next"/></svg></label>
+        <input type="file" id="pickAura" accept="video/*" hidden /></div>
+      <div class="step"><div class="stephead"><b class="num">2</b><span><b>Le clip dell'edit</b><small id="aClipsSub">Facoltative: senza clip uso il video aura</small></span></div>
+        <label class="pickrow" for="pickAuraClips" id="aClipsRow"><svg class="ic"><use href="#i-film"/></svg><span id="aClipsLbl">Scegli le clip</span><svg class="end"><use href="#i-next"/></svg></label>
+        <input type="file" id="pickAuraClips" accept="video/*" multiple hidden /></div>
+      <div class="step"><div class="stephead"><b class="num">3</b><span><b>La canzone</b><small id="aSongSub">Parte dal drop, dopo il video aura</small></span></div>
+        <label class="pickrow" for="pickAuraSong" id="aSongRow"><svg class="ic"><use href="#i-music"/></svg><span>Da File</span><svg class="end"><use href="#i-next"/></svg></label>
+        <input type="file" id="pickAuraSong" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden />
+        <label class="pickrow" for="pickAuraSongVid" id="aSongVidRow"><svg class="ic"><use href="#i-video"/></svg><span>Dall'audio di un video</span><svg class="end"><use href="#i-next"/></svg></label>
+        <input type="file" id="pickAuraSongVid" accept="video/*" hidden /></div>
+    </div>
+    <div class="sheet-foot"><p class="missing" id="auraWhy" hidden></p><button class="big" id="auraGo">Crea 3 AURA EDITS</button></div>
+  </dialog>
+
   <!-- CAMBIA STILE (di un Reel) -->
   <dialog class="sheet low" id="styleSheet">
     <div class="sheet-body"><div class="row-between"><p class="wide t20">Cambia stile</p><button class="tbtn o" id="styleDone">Fine</button></div></div>
@@ -213,6 +239,6 @@
   </div>
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>

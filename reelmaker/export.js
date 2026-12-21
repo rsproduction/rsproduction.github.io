@@ -47,7 +47,7 @@ export async function exportReel(reel, files, audio, onProgress = () => {}, sign
   output.addVideoTrack(video, { frameRate: FPS });
   output.addAudioTrack(sound);
   await output.start();
-  const audioDone = sound.add(slice(audio, reel.a, reel.b));
+  const audioDone = sound.add(reel.audio || slice(audio, reel.a, reel.b));
 
   // fotogrammi raggruppati in "corse" sulla stessa clip con tempi crescenti: ogni corsa si decodifica in sequenza
   const total = Math.round(reel.dur * FPS), frames = [];

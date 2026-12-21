@@ -30,11 +30,31 @@ export async function loadAudio(file, start = 0, end = Infinity) {
       return out;
     }
   } catch (e) { console.warn("audio via Mediabunny non riuscito", e); }
-  // ripiego: il browser decodifica tutto il file (va bene per file non enormi)
-  if (file.size > 400e6) throw new Error("Il file è troppo grande per leggere l'audio in questo browser. Scegli una parte più corta o un file più leggero.");
+  // ripiego (iPhone senza decoder audio WebCodecs): copio SOLO la traccia audio del pezzo in un piccolo file,
+  // senza ricodificare e senza caricare il video in memoria, poi la decodifica il browser.
   const ctx = new OfflineAudioContext(2, 1, 44100);
+  try {
+    const small = await audioOnly(file, start, end);
+    const buf = await ctx.decodeAudioData(small.buffer);
+    return small.trimmed ? buf : slice(buf, start, Number.isFinite(end) ? end : buf.duration);
+  } catch (e) { console.warn("estrazione audio non riuscita", e); }
+  // ultimo ripiego: tutto il file in memoria, solo se è leggero (su iPhone un file grande chiude Safari)
+  if (file.size > 120e6) throw new Error("Questo telefono non riesce a leggere l'audio di un video così pesante. Aggiorna iOS, oppure scegli un video più leggero (es. registrato in 1080p).");
   const all = await ctx.decodeAudioData(await file.arrayBuffer());
   return slice(all, start, Number.isFinite(end) ? end : all.duration);
+}
+
+async function audioOnly(file, start, end) {
+  const { Output, Mp4OutputFormat, BufferTarget, Conversion } = await import("mediabunny");
+  const run = async (trim) => {
+    const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+    const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
+    const conv = await Conversion.init({ input, output, tracks: "primary", video: { discard: true }, ...(trim ? { trim: { start, ...(Number.isFinite(end) ? { end } : {}) } } : {}) });
+    if (!conv.isValid) throw new Error("conversione non valida");
+    await conv.execute();
+    return { buffer: output.target.buffer, trimmed: trim };
+  };
+  try { return await run(true); } catch { return await run(false); }
 }
 
 export function silence(sec, sr = 44100) { return new AudioBuffer({ length: Math.max(1, Math.round(sec * sr)), numberOfChannels: 2, sampleRate: sr }); }

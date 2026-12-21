@@ -1,59 +1,76 @@
-// REEL MAKER web — interfaccia e flusso: codice → video/montaggio → testo → stile → Reel → salva / pubblica.
+// REEL MAKER web — stesse schermate dell'app iPhone: Home (cerchio +) → Scegli la parte / Montaggi → Il testo + Lo stile → I tuoi Reel (in verticale).
 import { FN, FN_HEADERS } from "./config.js";
-import { probe, loadAudio, analyse, to16k, fromWhisper, align, estimate } from "./media.js";
+import { probe, loadAudio, analyse, to16k, fromWhisper, align, estimate, slice } from "./media.js";
 import { makeReels, regenerate, at } from "./director.js";
-import { STYLES, W, H, drawFrame, drawSample, loadFonts } from "./render.js";
+import { STYLES, W, H, drawFrame, drawSample, loadFonts, wordAt } from "./render.js";
 import { exportReel, support, forget as forgetSinks } from "./export.js";
 import { M, QUANDO, NET_NAME, connect, forget as forgetMarimar, refresh, label, send, setCode } from "./marimar.js";
-import { slice } from "./media.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-let lastScreen = "home";
-const show = (id) => { document.querySelectorAll(".screen").forEach((s) => (s.hidden = s.id !== id)); lastScreen = id; window.scrollTo(0, 0); };
-const toast = (t, ms = 2600) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), ms); };
+const clock = (s) => { s = Math.max(0, s); return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`; };
+const ico = (id) => `<svg><use href="#i-${id}"/></svg>`;
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+let current = "home";
+const show = (id) => { document.querySelectorAll(".screen").forEach((s) => (s.hidden = s.id !== id)); current = id; if (id !== "setup") stopPreviews(); if (id !== "results") stopPlayer(); };
+const toast = (t, ms = 2600) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), ms); };
+const fail = (e, fallback) => { if (e?.name !== "AbortError") toast(e?.message || fallback, 5000); };
+
+/** Avviso come quelli di iOS: restituisce true se si conferma. */
+function ask(text, yes) {
+  return new Promise((ok) => {
+    $("#askText").textContent = text; $("#askYes").textContent = yes; $("#ask").showModal();
+    $("#askYes").onclick = () => { $("#ask").close(); ok(true); };
+    $("#askNo").onclick = () => { $("#ask").close(); ok(false); };
+  });
+}
 
 // ── stato
-const S = { mode: "video", file: null, info: null, part: [0, 0], clips: [], clipInfo: [], song: null, audio: null, an: null, words: [], heard: null, style: localStorage.getItem("rm_stile") || "urban", reels: [], blobs: new Map(), urls: new Map() };
-const master = () => ({ mode: S.mode, dur: S.audio.duration, an: S.an, words: S.words, clips: S.mode === "video" ? [{ duration: S.info.duration }] : S.clipInfo, partStart: S.part[0], style: S.style });
+const S = { mode: "video", file: null, info: null, part: [0, 0], clips: [], clipInfo: [], song: null, songFromVideo: false, audio: null, an: null, words: [], heard: null, reels: [], blobs: new Map(), poster: null,
+  style: localStorage.getItem("rm_stile") ?? "urban", mine: false,
+  opts: { count: 6, maxDur: 15, intensity: 0.7, beatSync: true, reduceFlashes: false, ...JSON.parse(localStorage.getItem("rm_regolazioni") || "{}") } };
+if (S.style === "null") S.style = null;
+const saveOpts = () => localStorage.setItem("rm_regolazioni", JSON.stringify(S.opts));
+const master = () => ({ mode: S.mode, dur: S.audio.duration, an: S.an, words: S.words, clips: S.mode === "video" ? [{ duration: S.info.duration }] : S.clipInfo, partStart: S.part[0], style: S.style, opts: S.opts });
 const files = () => (S.mode === "video" ? [S.file] : S.clips);
 if (LOCAL) window.__rm = S; // solo in prova sul Mac
 
-// ── lavoro lungo con barra
-let abort = null;
-const busy = {
-  on(title, text = "", stoppable = false) { $("#busyTitle").textContent = title; $("#busyText").textContent = text; $("#busyBar").style.width = "0%"; $("#busyStop").hidden = !stoppable; $("#busy").hidden = false; wake(true); },
-  set(p, text) { if (p != null) $("#busyBar").style.width = `${Math.round(Math.min(1, p) * 100)}%`; if (text != null) $("#busyText").textContent = text; },
-  off() { $("#busy").hidden = true; wake(false); },
-};
-$("#busyStop").onclick = () => abort?.abort();
-let lock = null;
+// ── cerchio di lavoro (come la schermata "Working" dell'app)
+let abort = null, lock = null;
 async function wake(on) { try { if (on && !lock && navigator.wakeLock) lock = await navigator.wakeLock.request("screen"); if (!on && lock) { await lock.release(); lock = null; } } catch {} }
+const work = {
+  on(stage, sub = "Tutto sul telefono. Il tuo video non esce da qui.") { abort = new AbortController(); $("#stage").textContent = stage; $("#stageSub").textContent = sub; this.set(0); $("#working").hidden = false; wake(true); },
+  set(p, stage, sub) { if (p != null) { const v = Math.max(0, Math.min(1, p)); $("#ringFg").style.strokeDashoffset = 603.2 * (1 - v); $("#ringPct").textContent = Math.round(v * 100); } if (stage) $("#stage").textContent = stage; if (sub != null) $("#stageSub").textContent = sub; },
+  off() { $("#working").hidden = true; wake(false); },
+};
+$("#workStop").onclick = () => abort?.abort();
+// esportazione (sopra i Reel, come nell'app)
+const exp = {
+  on(lbl) { abort = new AbortController(); this.set(0, lbl); $("#exporting").hidden = false; wake(true); },
+  set(p, lbl) { $("#expPct").textContent = `${Math.round(p * 100)}%`; $("#expBar").style.width = `${p * 100}%`; if (lbl != null) $("#expLbl").textContent = lbl; },
+  off() { $("#exporting").hidden = true; wake(false); },
+};
+$("#expStop").onclick = () => abort?.abort();
 
 // ── conteggi per il pannello di Riccardo (non bloccano mai l'app)
 let code = localStorage.getItem("rm_code");
 function count(kind, n, detail = {}) {
   if (!code || code === "PROVA") return;
-  fetch(FN + "conta", { method: "POST", headers: { ...FN_HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ code, kind, n, detail: { modo: S.mode, stile: S.style, ...detail } }), keepalive: true }).catch(() => {});
+  fetch(FN + "conta", { method: "POST", headers: { ...FN_HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ code, kind, n, detail: { modo: S.mode, stile: S.style || "sorprendimi", ...detail } }), keepalive: true }).catch(() => {});
 }
 
 // ── codice d'accesso
 async function enter(c) {
   c = (c || "").trim().toUpperCase().replace(/\s+/g, "");
-  if (LOCAL && c === "PROVA") { code = c; localStorage.setItem("rm_code", c); localStorage.setItem("rm_name", "Prova"); return "Prova"; }
+  if (LOCAL && c === "PROVA") { code = c; localStorage.setItem("rm_code", c); localStorage.setItem("rm_name", "Prova"); return; }
   const r = await fetch(FN + "entra", { method: "POST", headers: { ...FN_HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ code: c }) });
   if (r.status === 401) throw new Error("Codice non valido o disattivato.");
   if (!r.ok) throw new Error("Non riesco a controllare il codice. Riprova tra poco.");
   const { name } = await r.json();
   code = c; localStorage.setItem("rm_code", c); localStorage.setItem("rm_name", name); setCode(c);
-  return name;
 }
-$("#gateGo").onclick = async () => {
-  $("#gateErr").textContent = "";
-  try { await enter($("#gateCode").value); goHome(); } catch (e) { $("#gateErr").textContent = e.message; }
-};
+$("#gateGo").onclick = async () => { $("#gateErr").textContent = ""; try { await enter($("#gateCode").value); goHome(); } catch (e) { $("#gateErr").textContent = e.message; } };
 $("#gateCode").addEventListener("keydown", (e) => e.key === "Enter" && $("#gateGo").click());
 
 async function init() {
@@ -63,381 +80,492 @@ async function init() {
   if (fromLink) history.replaceState(null, "", location.pathname);
   if (fromLink && fromLink.toUpperCase() !== code) { try { await enter(fromLink); } catch (e) { $("#gateCode").value = fromLink; $("#gateErr").textContent = e.message; return show("gate"); } }
   if (!code) return show("gate");
-  setCode(code);
-  goHome();
-  // ricontrollo in silenzio: se Riccardo ha disattivato il codice, si torna alla porta
+  setCode(code); goHome();
+  // ricontrollo in silenzio: se Riccardo ha bloccato il codice, si torna alla porta
   if (code !== "PROVA") fetch(FN + "entra", { method: "POST", headers: { ...FN_HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ code }) })
     .then((r) => { if (r.status === 401) { localStorage.removeItem("rm_code"); code = null; show("gate"); $("#gateErr").textContent = "Il tuo codice non è più attivo."; } }).catch(() => {});
 }
 
+// ── 1. HOME
 async function goHome() {
-  show("home");
-  const name = localStorage.getItem("rm_name");
-  $("#hello").textContent = name ? `Ciao ${name}. Scegli cosa fare.` : "";
+  show("home"); homeLoading(false);
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
-  if (!standalone) { $("#installHint").hidden = false; $("#installHint").innerHTML = ios ? "📲 Per averla come un'app: tocca <b>Condividi</b> in Safari → <b>Aggiungi alla schermata Home</b>." : "📲 Per averla come un'app: menu ⋮ di Chrome → <b>Aggiungi a schermata Home</b> / <b>Installa app</b>."; }
+  $("#installHint").hidden = standalone;
+  $("#installHint").innerHTML = IOS ? "Per averla come un'app: Condividi → Aggiungi alla schermata Home" : "Per averla come un'app: menu ⋮ → Installa app";
   const s = await support().catch((e) => ({ ok: false, why: e.message }));
-  $("#support").textContent = s.ok ? "" : "⚠️ " + s.why;
+  $("#support").hidden = s.ok; $("#support").textContent = s.ok ? "" : s.why;
 }
-document.querySelectorAll("[data-back]").forEach((b) => (b.onclick = () => (b.dataset.back === "home" ? goHome() : show(b.dataset.back))));
+function homeLoading(on) { $("#homeSpin").hidden = !on; $("#plusIco").style.visibility = on ? "hidden" : ""; $("#homeTitle").textContent = on ? "Carico il video" : "Scegli un video"; }
+for (const id of ["#pickVideo", "#pickFile"]) $(id).onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) openVideo(f); };
 
-// ── VIDEO + TESTO → SCEGLI LA PARTE
-let trimUrl = null;
-$("#pickVideo").onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-  busy.on("APRO IL VIDEO", f.name);
+async function openVideo(f) {
+  homeLoading(true);
   try {
     const info = await probe(f);
     if (!info.hasVideo) throw new Error("Nel file non c'è video.");
-    S.mode = "video"; S.file = f; S.info = info; S.reels = []; forgetSinks();
-    if (trimUrl) URL.revokeObjectURL(trimUrl);
-    trimUrl = URL.createObjectURL(f);
-    const v = $("#trimVideo"); v.src = trimUrl;
-    const d = info.duration;
-    for (const id of ["#trimStart", "#trimEnd"]) { $(id).max = d.toFixed(2); }
-    $("#trimStart").value = 0; $("#trimEnd").value = Math.min(d, 60).toFixed(2);
-    trimLabels(); busy.off(); show("trim");
-  } catch (err) { busy.off(); toast(err.message || "Non riesco ad aprire il video.", 4000); }
-};
+    S.mode = "video"; S.file = f; S.info = info; S.reels = []; S.blobs.clear(); S.heard = null; S.poster = null; forgetSinks(); resetVideos();
+    openTrim();
+  } catch (e) { fail(e, "Non riesco ad aprire questo video."); }
+  homeLoading(false);
+}
+
+// ── SCEGLI LA PARTE
+let trimUrl = null;
+const tv = $("#trimVideo");
+function openTrim() {
+  if (trimUrl) URL.revokeObjectURL(trimUrl);
+  trimUrl = URL.createObjectURL(S.file); tv.src = trimUrl;
+  const d = S.info.duration;
+  $("#trimStart").max = $("#trimEnd").max = d.toFixed(2);
+  $("#trimStart").value = 0; $("#trimEnd").value = d.toFixed(2);
+  trimLabels(); $("#trim").showModal();
+}
 function trimLabels() {
-  let a = +$("#trimStart").value, b = +$("#trimEnd").value;
-  if (b - a < 3) { if (document.activeElement === $("#trimStart")) a = Math.max(0, b - 3); else b = Math.min(S.info.duration, a + 3); $("#trimStart").value = a; $("#trimEnd").value = b; }
-  $("#trimA").textContent = mmss(a); $("#trimB").textContent = mmss(b);
-  $("#trimLen").textContent = `Parte scelta: ${mmss(b - a)} su ${mmss(S.info.duration)}`;
+  $("#trimA").textContent = clock(+$("#trimStart").value); $("#trimB").textContent = clock(+$("#trimEnd").value);
+  $("#trimLen").textContent = `Parte scelta: ${clock(+$("#trimEnd").value - +$("#trimStart").value)}`;
 }
-const trimVideo = $("#trimVideo");
-let loopEnd = null;
-for (const [id, edge] of [["#trimStart", "a"], ["#trimEnd", "b"]]) {
-  $(id).oninput = () => { trimLabels(); trimVideo.pause(); trimVideo.currentTime = +$(id).value; };
-  $(id).onchange = () => { const a = +$("#trimStart").value; loopEnd = +$("#trimEnd").value; trimVideo.currentTime = edge === "a" ? a : Math.max(a, loopEnd - 2); trimVideo.play().catch(() => {}); };
-}
-trimVideo.ontimeupdate = () => { if (loopEnd && trimVideo.currentTime >= loopEnd) trimVideo.currentTime = +$("#trimStart").value; };
-trimVideo.onclick = () => (trimVideo.paused ? trimVideo.play() : trimVideo.pause());
+const seekTo = (t) => { try { tv.currentTime = t; } catch {} };
+$("#trimStart").oninput = () => { let a = +$("#trimStart").value; if (+$("#trimEnd").value - a < 3) $("#trimEnd").value = Math.min(S.info.duration, a + 3); tv.pause(); seekTo(a); trimLabels(); };
+$("#trimEnd").oninput = () => { let b = +$("#trimEnd").value; if (b - +$("#trimStart").value < 3) $("#trimStart").value = Math.max(0, b - 3); tv.pause(); seekTo(b); trimLabels(); };
+$("#trimEnd").onchange = () => seekTo(Math.max(+$("#trimStart").value, +$("#trimEnd").value - 2));
+$("#trimPlay").onclick = () => { seekTo(+$("#trimStart").value); tv.play().catch(() => {}); };
+tv.ontimeupdate = () => { if (!tv.paused && tv.currentTime >= +$("#trimEnd").value) { tv.pause(); seekTo(+$("#trimStart").value); } };
+tv.onclick = () => (tv.paused ? tv.play() : tv.pause());
+$("#trimCancel").onclick = () => { tv.pause(); $("#trim").close(); };
 $("#trimUse").onclick = () => usePart(+$("#trimStart").value, +$("#trimEnd").value);
 $("#trimAll").onclick = () => usePart(0, S.info.duration);
 async function usePart(a, b) {
-  trimVideo.pause(); loopEnd = null;
-  if (b - a > 600) return toast("Massimo 10 minuti: scegli una parte più corta.");
-  busy.on("LEGGO L'AUDIO", "Cerco i beat e le parti forti…");
+  tv.pause(); $("#trim").close();
+  if (b - a > 600) return toast("Massimo 10 minuti: scegli una parte più corta.", 4000);
+  work.on("Leggo l'audio");
   try {
     S.part = [a, b];
-    S.audio = await loadAudio(S.file, a, b);
-    S.an = analyse(S.audio); S.heard = null;
-    busy.off(); openTesto();
-  } catch (e) { busy.off(); toast(e.message || "Non riesco a leggere l'audio.", 4000); }
+    S.audio = await loadAudio(S.file, a, b); work.set(0.6);
+    S.an = analyse(S.audio); work.set(1);
+    S.poster = await grabPoster(S.file, a + (b - a) * 0.3);
+    work.off(); openSetup();
+  } catch (e) { work.off(); fail(e, "Non riesco a leggere l'audio di questo video."); }
+}
+/** Un fotogramma del video per le anteprime degli stili. */
+function grabPoster(file, t) {
+  return new Promise((ok) => {
+    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = URL.createObjectURL(file);
+    const done = (img) => { URL.revokeObjectURL(v.src); ok(img); };
+    const tm = setTimeout(() => done(null), 4000);
+    v.onloadeddata = () => { try { v.currentTime = t; } catch { clearTimeout(tm); done(null); } };
+    v.onseeked = () => { clearTimeout(tm); const c = document.createElement("canvas"); c.width = 360; c.height = Math.round(360 * (v.videoHeight / v.videoWidth || 16 / 9)); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); done(c); };
+    v.onerror = () => { clearTimeout(tm); done(null); };
+  });
 }
 
 // ── MONTAGGI
-$("#goMontaggi").onclick = () => { show("montaggi"); montaWhy(); };
+let hint = false, loadingClips = false, loadingSong = false;
+$("#goMontaggi").onclick = () => { hint = false; montUi(); $("#montaggi").showModal(); };
+$("#montClose").onclick = () => $("#montaggi").close();
+function missing() {
+  if (loadingClips) return "Sto caricando le clip… se sono su iCloud ci vuole un po'.";
+  if (loadingSong) return "Sto caricando la canzone…";
+  if (!S.clips.length) return "Scegli almeno una clip dal rullino.";
+  if (!S.song) return "Scegli la canzone."; return null;
+}
+function montUi() {
+  const n = S.clips.length;
+  $("#clipsSub").textContent = !n ? "Una o più clip dal rullino (anche una sola)" : n === 1 ? "1 clip scelta: la taglio in più punti" : `${n} clip scelte`;
+  $("#clipsLbl").textContent = loadingClips ? "Carico le clip…" : n ? "Cambia clip" : "Scegli le clip";
+  $("#clipsRow").classList.toggle("on", n > 0); $("#clipsRow .end use").setAttribute("href", n ? "#i-check" : "#i-next");
+  $("#songSub").textContent = S.song ? (S.songFromVideo ? "Audio di " : "") + S.song.name.replace(/\.[^.]+$/, "") : "Un file audio (mp3, m4a, wav) o l'audio di un video";
+  for (const [row, on] of [["#songRow", S.song && !S.songFromVideo], ["#songVidRow", S.song && S.songFromVideo]]) { $(row).classList.toggle("on", !!on); $(row + " .end use").setAttribute("href", on ? "#i-check" : "#i-next"); }
+  const m = missing(); $("#montaWhy").hidden = !(m && (hint || loadingClips || loadingSong)); $("#montaWhy").textContent = m || "";
+  $("#monta").classList.toggle("dim", !!m);
+}
 $("#pickClips").onchange = async (e) => {
-  const fs = [...e.target.files]; e.target.value = ""; if (!fs.length) return;
-  busy.on("APRO LE CLIP", "");
+  const fs = [...e.target.files].slice(0, 60); e.target.value = ""; if (!fs.length) return;
+  loadingClips = true; montUi();
   const ok = [], info = [];
-  for (const [i, f] of fs.slice(0, 60).entries()) {
-    busy.set(i / fs.length, f.name);
-    try { const p = await probe(f); if (p.hasVideo && p.duration > 0.3) { ok.push(f); info.push(p); } } catch {}
-  }
-  busy.off();
-  S.clips = ok; S.clipInfo = info; forgetSinks();
-  $("#clipsLbl").textContent = ok.length ? `${ok.length} ${ok.length === 1 ? "clip scelta" : "clip scelte"} (${mmss(info.reduce((s, x) => s + x.duration, 0))} in tutto)` : "Nessuna clip leggibile: riprova";
-  if (ok.length < fs.length) toast(`${fs.length - ok.length} file non leggibili saltati.`);
-  montaWhy();
+  for (const f of fs) { try { const p = await probe(f); if (p.hasVideo && p.duration > 0.3) { ok.push(f); info.push(p); } } catch {} }
+  loadingClips = false; S.clips = ok; S.clipInfo = info; forgetSinks(); montUi();
+  if (!ok.length) toast("Non riesco ad aprire queste clip.", 4000); else if (ok.length < fs.length) toast("Alcune clip non si aprono: le ho saltate.", 4000);
 };
-$("#pickSong").onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-  busy.on("APRO LA CANZONE", f.name);
-  try { const p = await probe(f); if (!p.hasAudio) throw new Error("In questo file non c'è audio."); S.song = f; $("#songLbl").textContent = `${f.name} · ${mmss(p.duration)}`; }
-  catch (err) { toast(err.message || "Non riesco a leggere la canzone.", 4000); }
-  busy.off(); montaWhy();
-};
-function montaWhy() { $("#montaWhy").textContent = !S.clips.length ? "Manca almeno una clip." : !S.song ? "Manca la canzone." : ""; }
+async function pickSong(f, fromVideo) {
+  loadingSong = true; montUi();
+  try { const p = await probe(f); if (!p.hasAudio) throw new Error("In questo file non c'è audio."); S.song = f; S.songFromVideo = fromVideo; }
+  catch (e) { fail(e, "Non riesco a leggere la canzone."); }
+  loadingSong = false; montUi();
+}
+$("#pickSong").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) pickSong(f, false); };
+$("#pickSongVid").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) pickSong(f, true); };
 $("#monta").onclick = async () => {
-  if (!S.clips.length || !S.song) return montaWhy();
-  busy.on("LEGGO LA CANZONE", "Cerco i beat…");
+  if (missing()) { hint = true; return montUi(); }
+  $("#montaggi").close();
+  work.on("Leggo la canzone");
   try {
-    S.mode = "montaggio"; S.reels = []; S.part = [0, 0];
-    S.audio = await loadAudio(S.song); S.an = analyse(S.audio); S.heard = null;
-    busy.off(); openTesto();
-  } catch (e) { busy.off(); toast(e.message || "Non riesco a leggere la canzone.", 4000); }
+    S.mode = "montaggio"; S.reels = []; S.blobs.clear(); S.part = [0, 0]; S.heard = null; resetVideos();
+    S.audio = await loadAudio(S.song); work.set(0.6);
+    S.an = analyse(S.audio); work.set(1);
+    S.poster = await grabPoster(S.clips[0], Math.min(1, S.clipInfo[0].duration / 2));
+    work.off(); openSetup();
+  } catch (e) { work.off(); fail(e, "Non riesco a leggere la canzone."); }
 };
 
-// ── TESTO
-let tMode = "trascrivi";
-function openTesto() { show("testo"); setTMode(S.audio && S.an.voiced.some(Boolean) ? tMode : "niente"); }
-$("#testoBack").onclick = () => (S.mode === "video" ? show("trim") : show("montaggi"));
-function setTMode(m) {
-  tMode = m;
-  document.querySelectorAll("#testoMode button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
-  $("#tTrascrivi").hidden = m !== "trascrivi"; $("#tIncolla").hidden = m !== "incolla"; $("#tNiente").hidden = m !== "niente";
-  $("#testoGo").textContent = m === "trascrivi" ? "Trascrivi" : "Avanti";
+// ── 2. IL TESTO E LO STILE
+function openSetup() {
+  show("setup"); setMine(S.mine);
+  $("#autoTxt").textContent = S.mode === "montaggio" ? "Ascolto la canzone e scrivo ogni parola a tempo. Poi puoi correggerla." : "Ascolto il video e scrivo ogni parola a tempo. Poi puoi correggerla.";
+  renderStyles(); renderOpts(); startPreviews();
 }
-document.querySelectorAll("#testoMode button").forEach((b) => (b.onclick = () => setTMode(b.dataset.m)));
+$("#setupBack").onclick = () => goHome();
+function setMine(m) {
+  S.mine = m;
+  document.querySelectorAll(".choice").forEach((b) => b.classList.toggle("on", (b.dataset.m === "mine") === m));
+  $("#paste").hidden = !m; $("#autoTxt").hidden = m;
+}
+document.querySelectorAll(".choice").forEach((b) => (b.onclick = () => { setMine(b.dataset.m === "mine"); if (S.mine) $("#paste").focus(); }));
+$("#paste").onfocus = () => ($("#typingDone").hidden = false);
+$("#paste").onblur = () => setTimeout(() => ($("#typingDone").hidden = true), 150);
+$("#typingDone").onclick = () => $("#paste").blur();
+
+const previews = []; let prevRaf = 0, prevT0 = 0;
+function renderStyles() {
+  const list = [[null, "Sorprendimi"], ...Object.entries(STYLES).map(([k, s]) => [k, s.name])];
+  $("#styles").innerHTML = list.map(([k, n]) => `<button class="scard ${k === S.style ? "on" : ""}" data-s="${k ?? ""}"><canvas width="224" height="380"></canvas><span>${esc(n)}</span></button>`).join("");
+  previews.length = 0;
+  document.querySelectorAll("#styles .scard").forEach((b, i) => {
+    const c = b.querySelector("canvas").getContext("2d"); c.setTransform(224 / W, 0, 0, 380 / H, 0, 0);
+    previews.push({ c, style: b.dataset.s || null });
+    b.onclick = () => { S.style = b.dataset.s || null; localStorage.setItem("rm_stile", String(S.style)); document.querySelectorAll("#styles .scard").forEach((x) => x.classList.toggle("on", x === b)); };
+  });
+}
+function startPreviews() {
+  cancelAnimationFrame(prevRaf); prevT0 = performance.now();
+  const keys = Object.keys(STYLES);
+  const loop = () => {
+    const e = (performance.now() - prevT0) / 1000, k = Math.floor(e / 2.4), t = e % 2.4;
+    for (const p of previews) drawSample(p.c, p.style || keys[k % keys.length], t, S.poster); // Sorprendimi: gira tra gli stili
+    prevRaf = requestAnimationFrame(loop);
+  };
+  document.fonts.ready.then(loop);
+}
+function stopPreviews() { cancelAnimationFrame(prevRaf); }
+
+function renderOpts() {
+  const o = S.opts;
+  $("#countLbl").textContent = `Reel da creare: ${o.count}`;
+  $("#crea").textContent = `Crea ${o.count} Reel`;
+  document.querySelectorAll("#durSeg button").forEach((b) => b.classList.toggle("on", +b.dataset.d === o.maxDur));
+  $("#intensity").value = o.intensity; $("#beatSync").checked = o.beatSync; $("#reduceFlashes").checked = o.reduceFlashes;
+}
+$("#cMinus").onclick = () => { S.opts.count = Math.max(1, S.opts.count - 1); saveOpts(); renderOpts(); };
+$("#cPlus").onclick = () => { S.opts.count = Math.min(12, S.opts.count + 1); saveOpts(); renderOpts(); };
+document.querySelectorAll("#durSeg button").forEach((b) => (b.onclick = () => { S.opts.maxDur = +b.dataset.d; saveOpts(); renderOpts(); }));
+$("#intensity").oninput = (e) => { S.opts.intensity = +e.target.value; saveOpts(); };
+$("#beatSync").onchange = (e) => { S.opts.beatSync = e.target.checked; saveOpts(); };
+$("#reduceFlashes").onchange = (e) => { S.opts.reduceFlashes = e.target.checked; saveOpts(); };
 $("#lang").value = localStorage.getItem("rm_lingua") ?? "italian";
 $("#lang").onchange = () => localStorage.setItem("rm_lingua", $("#lang").value);
 
-$("#testoGo").onclick = async () => {
+$("#crea").onclick = async () => {
+  $("#paste").blur(); stopPreviews();
+  const text = $("#paste").value.trim();
+  if (S.mine && !text) return toast("Incolla prima il testo, oppure scegli «Trascrivi tu».");
   try {
-    if (tMode === "niente") S.words = [];
-    else if (tMode === "trascrivi") { S.words = await heard(); if (!S.words.length) toast("Non ho sentito parole: i Reel saranno senza testo.", 3500); }
-    else {
-      const text = $("#paste").value.trim();
-      if (!text) return toast("Incolla prima il testo.");
-      if ($("#pasteSync").checked) {
-        let h = null; try { h = await heard(); } catch (e) { toast("Trascrizione non riuscita: uso la stima veloce.", 3500); }
-        S.words = (h && align(text, h, S.audio.duration)) || estimate(text, S.an);
-      } else S.words = estimate(text, S.an);
+    let heardOk = null;
+    try { heardOk = await heard(); }
+    catch (e) {
+      work.off();
+      if (e.name === "AbortError") return startPreviews();
+      if (!S.mine) { if (!(await ask(e.message + " Creo i Reel senza testo?", "Crea senza testo"))) return startPreviews(); }
     }
-    openStile();
-  } catch (e) { busy.off(); if (e.name !== "AbortError") toast(e.message || "Qualcosa non va.", 4500); }
+    S.words = S.mine ? (heardOk && align(text, heardOk, S.audio.duration)) || estimate(text, S.an) : heardOk || [];
+    work.on("Creo i Reel"); work.set(0.5);
+    await loadFonts();
+    S.reels = makeReels(master(), S.opts.count); S.blobs.clear();
+    count("generati", S.reels.length);
+    work.set(1); work.off(); openResults();
+  } catch (e) { work.off(); fail(e, "Qualcosa non va."); startPreviews(); }
 };
 
 /** Parole sentite nell'audio (Whisper nel telefono). Una volta sola per pezzo. */
 let worker = null;
 async function heard() {
   if (S.heard) return S.heard;
-  busy.on("TRASCRIVO", "Preparo l'ascolto…", true);
-  abort = new AbortController();
+  work.on("Ascolto", S.mode === "montaggio" ? "Scrivo le parole della canzone." : "Scrivo le parole del video.");
   const audio = await to16k(S.audio);
   const webgpu = !!(navigator.gpu && (await navigator.gpu.requestAdapter().catch(() => null)));
   worker ||= new Worker(new URL("./asr-worker.js", import.meta.url), { type: "module" });
-  const files = {};
+  const fl = {}, sig = abort.signal;
   const out = await new Promise((resolve, reject) => {
     let timer = null;
-    const stop = () => { clearInterval(timer); worker.terminate(); worker = null; reject(new DOMException("Annullato", "AbortError")); };
-    abort.signal.addEventListener("abort", stop, { once: true });
+    sig.addEventListener("abort", () => { clearInterval(timer); worker?.terminate(); worker = null; reject(new DOMException("Annullato", "AbortError")); }, { once: true });
     worker.onmessage = ({ data }) => {
       if (data.type === "load") {
-        files[data.file] = data; const L = Object.values(files).reduce((s, f) => s + f.loaded, 0), T = Object.values(files).reduce((s, f) => s + f.total, 0);
-        busy.set((L / T) * 0.4, `Scarico il modello voce (solo la prima volta): ${Math.round(L / 1e6)} di ${Math.round(T / 1e6)} MB`);
+        fl[data.file] = data; const L = Object.values(fl).reduce((s, f) => s + f.loaded, 0), T = Object.values(fl).reduce((s, f) => s + f.total, 0);
+        work.set((L / T) * 0.4, "Scarico la voce", "Solo la prima volta. Poi funziona senza internet.");
       } else if (data.type === "ready") {
-        // stima del tempo: la GPU è molto più veloce del processore
-        const est = audio.length / 16000 * (data.device === "webgpu" ? 0.15 : 0.6) + 3, t0 = performance.now();
-        busy.set(0.4, data.device === "webgpu" ? "Ascolto (con la scheda grafica)…" : "Ascolto (con il processore, ci vuole un po')…");
-        timer = setInterval(() => busy.set(0.4 + 0.58 * (1 - Math.exp(-((performance.now() - t0) / 1000) / est))), 400);
+        const est = (audio.length / 16000) * (data.device === "webgpu" ? 0.15 : 0.6) + 3, t0 = performance.now();
+        work.set(0.4, "Ascolto", "Tutto sul telefono. Il tuo video non esce da qui.");
+        timer = setInterval(() => work.set(0.4 + 0.58 * (1 - Math.exp(-((performance.now() - t0) / 1000) / est))), 300);
       } else if (data.type === "done") { clearInterval(timer); resolve(data.chunks); }
-      else if (data.type === "error") { clearInterval(timer); worker.terminate(); worker = null; reject(new Error("Il telefono non ce la fa a trascrivere (" + data.message.slice(0, 80) + "). Usa «Incolla» con la stima veloce.")); }
+      else if (data.type === "error") { clearInterval(timer); worker.terminate(); worker = null; reject(new Error("Il telefono non riesce a trascrivere.")); }
     };
     worker.postMessage({ audio, language: $("#lang").value || null, webgpu }, [audio.buffer]);
   });
-  busy.off();
+  work.off();
   S.heard = fromWhisper(out);
   return S.heard;
 }
 
-// ── STILE
-function openStile() {
-  show("stile");
-  $("#styles").innerHTML = Object.entries(STYLES).map(([k, s]) => `<button data-s="${k}" class="${k === S.style ? "on" : ""}"><canvas width="270" height="480"></canvas>${esc(s.name)}</button>`).join("");
-  document.querySelectorAll("#styles button").forEach((b) => {
-    const c = b.querySelector("canvas").getContext("2d"); c.scale(270 / W, 480 / H);
-    document.fonts.ready.then(() => drawSample(c, b.dataset.s));
-    b.onclick = () => { S.style = b.dataset.s; localStorage.setItem("rm_stile", S.style); document.querySelectorAll("#styles button").forEach((x) => x.classList.toggle("on", x === b)); };
-  });
-  $("#genera").textContent = S.reels.length ? "Applica lo stile" : "Genera 6 Reel";
-}
-$("#genera").onclick = async () => {
-  await loadFonts();
-  if (S.reels.length) S.reels.forEach((r) => (r.style = S.style)), S.blobs.clear();
-  else { S.reels = makeReels(master(), 6); count("generati", S.reels.length); }
-  openRisultati();
-};
-
-// ── RISULTATI
-const posters = new Map(); // clip → <video> per le miniature e l'anteprima
+// ── 3. I TUOI REEL — pagine a tutto schermo, si scorrono in verticale
+const videos = new Map();
 function videoFor(clip) {
-  if (posters.has(clip)) return posters.get(clip);
+  if (videos.has(clip)) return videos.get(clip);
   const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = URL.createObjectURL(files()[clip]);
-  posters.set(clip, v); return v;
+  videos.set(clip, v); return v;
 }
-function resetVideos() { for (const v of posters.values()) { v.pause(); URL.revokeObjectURL(v.src); } posters.clear(); }
-const seek = (v, t) => new Promise((ok) => { const done = () => { v.removeEventListener("seeked", done); ok(); }; if (v.readyState < 1) v.addEventListener("loadedmetadata", () => { v.currentTime = t; }, { once: true }); else v.currentTime = t; v.addEventListener("seeked", done); setTimeout(done, 2500); });
+function resetVideos() { for (const v of videos.values()) { v.pause(); URL.revokeObjectURL(v.src); } videos.clear(); }
+const seek = (v, t) => new Promise((ok) => { let d = false; const done = () => { if (d) return; d = true; v.removeEventListener("seeked", done); ok(); }; v.addEventListener("seeked", done); if (v.readyState < 1) v.addEventListener("loadedmetadata", () => { v.currentTime = t; }, { once: true }); else v.currentTime = t; setTimeout(done, 2500); });
 
-async function thumb(reel, canvas) {
-  const ctx = canvas.getContext("2d"); ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-  const t = reel.words.find((w) => w.key)?.s + 0.25 || reel.words[0]?.s + 0.2 || Math.min(1, reel.dur / 2);
-  const p = at(reel, t), v = videoFor(p.clip);
-  await seek(v, Math.max(0, p.src));
-  drawFrame(ctx, reel, t, v, v.videoWidth, v.videoHeight);
+let io = null;
+function openResults(focus = 0) {
+  show("results");
+  const total = S.reels.length;
+  $("#pager").innerHTML = S.reels.map((r, i) => `
+    <div class="page" data-i="${i}">
+      <canvas width="720" height="1280"></canvas>
+      <svg class="paused" hidden><use href="#i-play"/></svg>
+      <div class="info"><span class="n">${r.n} di ${total}</span><span class="t">${esc(r.title || "Reel " + r.n)}</span>
+        <span class="m">${Math.round(r.dur)} s · ${esc(STYLES[r.style].name)}${S.blobs.has(r.id) ? " · salvato" : ""}</span><span class="h">Tocca una parola per cambiarla</span></div>
+      <div class="acts">
+        <button class="act" data-a="style"><span>${ico("text")}</span>Stile</button>
+        <button class="act" data-a="regen"><span>${ico("regen")}</span>Rigenera</button>
+        <button class="act save" data-a="save"><span>${ico("down")}</span>Salva</button>
+      </div>
+    </div>`).join("");
+  document.querySelectorAll(".page").forEach((pg) => {
+    const i = +pg.dataset.i, cv = pg.querySelector("canvas"), ctx = cv.getContext("2d"); ctx.setTransform(720 / W, 0, 0, 1280 / H, 0, 0);
+    pg._ctx = ctx;
+    cv.onclick = (e) => {
+      const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) / r.height, reel = S.reels[i];
+      const wi = P.i === i ? wordAt(reel, P.t, y) : null;
+      if (wi != null) { pause(true); return openWord(i, wi); }
+      P.i === i && P.playing ? pause(true) : play(i);
+    };
+    pg.querySelector('[data-a="style"]').onclick = () => openStyleSheet(i);
+    pg.querySelector('[data-a="regen"]').onclick = () => { const r = regenerate(master(), S.reels[i]); S.reels[i] = r; count("generati", 1); refreshPage(i); play(i); };
+    pg.querySelector('[data-a="save"]').onclick = () => { pause(true); saveReels([S.reels[i]]); };
+    still(i);
+  });
+  io?.disconnect();
+  io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting && e.intersectionRatio > 0.6) play(+e.target.dataset.i); }, { root: $("#pager"), threshold: [0.6] });
+  document.querySelectorAll(".page").forEach((p) => io.observe(p));
+  $("#pager").scrollTop = focus * $("#pager").clientHeight;
 }
-let thumbsJob = 0;
-async function openRisultati() {
-  show("risultati");
-  if (lastFiles !== files()) { resetVideos(); lastFiles = files(); }
-  $("#grid").innerHTML = S.reels.map((r, i) => `<button class="reel" data-i="${i}"><canvas width="216" height="384"></canvas><i>${r.n} · ${Math.round(r.dur)}s</i>${S.blobs.has(r.id) ? "<em>✓</em>" : ""}</button>`).join("");
-  document.querySelectorAll(".reel").forEach((b) => (b.onclick = () => openPlayer(+b.dataset.i)));
-  const job = ++thumbsJob;
-  for (const [i, r] of S.reels.entries()) { if (job !== thumbsJob) return; const c = document.querySelector(`.reel[data-i="${i}"] canvas`); if (c) await thumb(r, c).catch(() => {}); }
+function refreshPage(i) {
+  const r = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
+  pg.querySelector(".t").textContent = r.title || "Reel " + r.n;
+  pg.querySelector(".m").textContent = `${Math.round(r.dur)} s · ${STYLES[r.style].name}${S.blobs.has(r.id) ? " · salvato" : ""}`;
 }
-let lastFiles = null;
-$("#resHome").onclick = () => { if (confirm("Tornare all'inizio? I Reel non salvati si perdono.")) { S.reels = []; S.blobs.clear(); goHome(); } };
-$("#cambiaStile").onclick = () => openStile();
-$("#altri").onclick = () => { S.reels = makeReels(master(), 6); S.blobs.clear(); count("generati", S.reels.length); openRisultati(); };
+/** Primo fotogramma con testo, finché la pagina non è quella attiva. */
+async function still(i) {
+  const reel = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
+  const t = (reel.words.find((w) => w.key)?.s ?? reel.words[0]?.s ?? 0.8) + 0.25, p = at(reel, t), v = videoFor(p.clip);
+  await seek(v, Math.max(0, p.src)); if (P.i === i && P.playing) return;
+  drawFrame(pg._ctx, reel, t, v.readyState >= 2 ? v : null, v.videoWidth, v.videoHeight);
+}
 
-// ── parole
-$("#resText").onclick = () => { renderChips(); $("#words").showModal(); };
-$("#wordsClose").onclick = () => { $("#words").close(); openRisultati(); };
-function renderChips() {
-  const keys = new Set(S.reels.flatMap((r) => r.words.filter((w) => w.key).map((w) => w.gi)));
-  $("#chips").innerHTML = S.words.length ? S.words.map((w, i) => `<button data-i="${i}" class="${keys.has(i) ? "k" : ""}">${esc(w.w)}</button>`).join("") : `<p class="muted">Nessun testo.</p>`;
-  document.querySelectorAll("#chips button").forEach((b) => (b.onclick = () => {
-    const i = +b.dataset.i, now = prompt("Correggi la parola", S.words[i].w); if (now == null || !now.trim()) return;
-    S.words[i].w = now.trim(); for (const r of S.reels) for (const w of r.words) if (w.gi === i) { w.w = S.words[i].w; S.blobs.delete(r.id); }
-    renderChips();
-  }));
-}
-
-// ── anteprima
-const P = { reel: null, i: 0, actx: null, src: null, t0: 0, playing: false, raf: 0 };
-const plCtx = $("#plCanvas").getContext("2d");
-plCtx.setTransform(540 / W, 0, 0, 960 / H, 0, 0);
-function openPlayer(i) { P.i = i; P.reel = S.reels[i]; $("#player").showModal(); drawPlayer(0); play(); }
-function stopPlayer() { P.playing = false; cancelAnimationFrame(P.raf); try { P.src?.stop(); } catch {} P.src = null; for (const v of posters.values()) v.pause(); $("#plPlay").textContent = "▶"; }
-$("#plClose").onclick = () => { stopPlayer(); $("#player").close(); openRisultati(); };
-$("#plPlay").onclick = () => (P.playing ? stopPlayer() : play());
-$("#plRegen").onclick = () => { stopPlayer(); const r = regenerate(master(), P.reel); r.style = P.reel.style; S.reels[P.i] = r; P.reel = r; count("generati", 1); play(); };
-$("#plSave").onclick = () => { stopPlayer(); saveOne(P.reel); };
-async function play() {
+// anteprima: video muti + audio del Reel da Web Audio, sincronizzati sull'orologio dell'audio
+const P = { i: -1, actx: null, src: null, t0: 0, t: 0, playing: false, raf: 0 };
+async function play(i) {
+  if (current !== "results") return;
+  stopPlayer(false);
+  P.i = i; const reel = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
+  pg.querySelector(".paused").hidden = true;
   P.actx ||= new (window.AudioContext || window.webkitAudioContext)();
-  await P.actx.resume();
-  const buf = slice(S.audio, P.reel.a, P.reel.b), src = P.actx.createBufferSource();
-  src.buffer = buf; src.connect(P.actx.destination);
-  const first = at(P.reel, 0), v = videoFor(first.clip); await seek(v, first.src);
-  P.src = src; P.t0 = P.actx.currentTime + 0.05; src.start(P.t0); P.playing = true; $("#plPlay").textContent = "❚❚";
-  src.onended = () => { if (P.src === src) stopPlayer(); };
-  const loop = () => { if (!P.playing) return; drawPlayer(Math.max(0, P.actx.currentTime - P.t0)); P.raf = requestAnimationFrame(loop); };
+  P.actx.resume().catch(() => {});
+  const first = at(reel, P.t >= reel.dur - 0.1 ? 0 : P.t);
+  const startAt = P.t >= reel.dur - 0.1 ? 0 : P.t;
+  const v = videoFor(first.clip); await seek(v, first.src);
+  if (P.i !== i) return;
+  const src = P.actx.createBufferSource(); src.buffer = slice(S.audio, reel.a, reel.b, 0.005); src.connect(P.actx.destination);
+  P.src = src; P.t0 = P.actx.currentTime + 0.05 - startAt; src.start(P.actx.currentTime + 0.05, startAt); P.playing = true;
+  src.onended = () => { if (P.src === src && P.playing) { P.t = 0; play(i); } }; // in loop, come nell'app
+  const loop = () => {
+    if (!P.playing || P.i !== i) return;
+    P.t = Math.max(0, P.actx.currentTime - P.t0);
+    const p = at(reel, P.t), vv = videoFor(p.clip);
+    for (const [c, x] of videos) if (c !== p.clip && !x.paused) x.pause();
+    if (vv.paused) vv.play().catch(() => {});
+    vv.playbackRate = p.seg.speed;
+    if (Math.abs(vv.currentTime - p.src) > 0.3) vv.currentTime = p.src;
+    drawFrame(pg._ctx, reel, P.t, vv.readyState >= 2 ? vv : null, vv.videoWidth, vv.videoHeight);
+    P.raf = requestAnimationFrame(loop);
+  };
   loop();
 }
-function drawPlayer(t) {
-  const p = at(P.reel, t), v = videoFor(p.clip);
-  for (const [c, x] of posters) if (c !== p.clip && !x.paused) x.pause();
-  if (P.playing) {
-    if (v.paused) v.play().catch(() => {});
-    v.playbackRate = p.seg.speed;
-    if (Math.abs(v.currentTime - p.src) > 0.3) v.currentTime = p.src;
-  }
-  drawFrame(plCtx, P.reel, t, v.readyState >= 2 ? v : null, v.videoWidth, v.videoHeight);
+function pause(showIcon) {
+  stopPlayer(false);
+  const pg = document.querySelector(`.page[data-i="${P.i}"]`); if (pg && showIcon) pg.querySelector(".paused").hidden = false;
 }
+function stopPlayer(reset = true) {
+  P.playing = false; cancelAnimationFrame(P.raf);
+  try { P.src?.stop(); } catch {} P.src = null;
+  for (const v of videos.values()) v.pause();
+  if (reset) { P.i = -1; P.t = 0; }
+}
+$("#pager").addEventListener("scroll", () => { if (P.playing) { /* la pagina nuova parte da sola */ } }, { passive: true });
+$("#resClose").onclick = async () => { if (await ask("Tornare all'inizio? I Reel non salvati si perdono.", "Torna all'inizio")) { S.reels = []; S.blobs.clear(); goHome(); } };
 
-// ── esporta e salva
+// ── Cambia stile (di un Reel)
+let styleFor = 0;
+function openStyleSheet(i) {
+  pause(false); styleFor = i;
+  $("#styleList").innerHTML = Object.entries(STYLES).map(([k, s]) => `<button class="scard ${S.reels[i].style === k ? "on" : ""}" data-s="${k}"><canvas width="224" height="380"></canvas><span>${esc(s.name)}</span></button>`).join("");
+  document.querySelectorAll("#styleList .scard").forEach((b) => {
+    const c = b.querySelector("canvas").getContext("2d"); c.setTransform(224 / W, 0, 0, 380 / H, 0, 0); drawSample(c, b.dataset.s, 1.2, S.poster);
+    b.onclick = () => {
+      const r = S.reels[styleFor]; r.style = b.dataset.s; S.blobs.delete(r.id);
+      document.querySelectorAll("#styleList .scard").forEach((x) => x.classList.toggle("on", x === b));
+      refreshPage(styleFor); play(styleFor);
+    };
+  });
+  $("#styleSheet").showModal();
+}
+$("#styleDone").onclick = () => $("#styleSheet").close();
+
+// ── Parola (come il pannello parola dell'app)
+const COLORS = ["#ffffff", "#ff6a13", "#ff2a3c", "#ffd400", "#35ff7a", "#2ef3ff", "#6f9bff", "#ff3df0", "#111111"];
+let wSel = null;
+function openWord(i, wi) {
+  wSel = { i, wi }; const w = S.reels[i].words[wi];
+  $("#wText").value = w.w; $("#wScale").value = w.scale || 1; $("#wDy").value = w.dy || 0; $("#wKey").checked = !!w.key;
+  $("#wColors").innerHTML = COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${w.color === c ? "on" : ""}"></button>`).join("");
+  $("#wReset").hidden = !(w.color || w.scale || w.dy);
+  document.querySelectorAll("#wColors button").forEach((b) => (b.onclick = () => edit((w) => (w.color = b.dataset.c))));
+  $("#wordSheet").showModal(); drawSel();
+}
+function edit(f) {
+  const r = S.reels[wSel.i], w = r.words[wSel.wi]; f(w); S.blobs.delete(r.id);
+  document.querySelectorAll("#wColors button").forEach((b) => b.classList.toggle("on", b.dataset.c === w.color));
+  $("#wReset").hidden = !(w.color || (w.scale && w.scale !== 1) || w.dy); drawSel();
+}
+function drawSel() { const r = S.reels[wSel.i], w = r.words[wSel.wi], pg = document.querySelector(`.page[data-i="${wSel.i}"]`); P.t = w.s + 0.3; const p = at(r, P.t), v = videoFor(p.clip); drawFrame(pg._ctx, r, P.t, v.readyState >= 2 ? v : null, v.videoWidth, v.videoHeight); }
+$("#wText").oninput = (e) => edit((w) => (w.w = e.target.value));
+$("#wScale").oninput = (e) => edit((w) => (w.scale = +e.target.value));
+$("#wDy").oninput = (e) => edit((w) => (w.dy = +e.target.value));
+$("#wKey").onchange = (e) => edit((w) => (w.key = e.target.checked));
+$("#wReset").onclick = () => { edit((w) => { delete w.color; delete w.scale; delete w.dy; }); $("#wScale").value = 1; $("#wDy").value = 0; };
+$("#wDone").onclick = () => { $("#wordSheet").close(); };
+$("#wordSheet").addEventListener("close", () => { if (wSel) { refreshPage(wSel.i); play(wSel.i); } });
+
+// ── Salva
 async function render(reel, onP, signal) {
   if (S.blobs.has(reel.id)) { onP(1); return S.blobs.get(reel.id); }
   await loadFonts();
   const blob = await exportReel(reel, files(), S.audio, onP, signal);
   S.blobs.set(reel.id, blob); return blob;
 }
-const fileOf = (r) => new File([S.blobs.get(r.id)], `REEL MAKER ${r.n}.mp4`, { type: "video/mp4" });
 let toShare = [];
-async function saveOne(reel) {
-  abort = new AbortController();
-  busy.on("CREO IL REEL", "", true);
-  try {
-    const fresh = !S.blobs.has(reel.id);
-    await render(reel, (p) => busy.set(p, `${Math.round(p * 100)}%`), abort.signal);
-    busy.off(); if (fresh) count("salvati", 1);
-    ready([reel]);
-  } catch (e) { busy.off(); if (e.name !== "AbortError") toast(e.message || "Esportazione non riuscita.", 5000); }
-}
-$("#salvaTutti").onclick = async () => {
-  abort = new AbortController();
-  busy.on("CREO I REEL", "", true);
+async function saveReels(reels) {
+  exp.on(reels.length > 1 ? `Reel 1 di ${reels.length}` : "Preparo il Reel");
   try {
     let fresh = 0;
-    for (const [k, r] of S.reels.entries()) { if (!S.blobs.has(r.id)) fresh++; await render(r, (p) => busy.set((k + p) / S.reels.length, `Reel ${k + 1} di ${S.reels.length}`), abort.signal); }
-    busy.off(); if (fresh) count("salvati", fresh);
-    ready(S.reels);
-  } catch (e) { busy.off(); if (e.name !== "AbortError") toast(e.message || "Esportazione non riuscita.", 5000); }
-};
-function ready(reels) {
-  toShare = reels;
-  $("#readyTitle").textContent = reels.length > 1 ? `${reels.length} REEL PRONTI` : "REEL PRONTO";
-  $("#readyText").textContent = /iPhone|iPad/.test(navigator.userAgent) ? "Tocca «Salva / Condividi» e poi «Salva video» per averlo nelle Foto." : "Tocca «Salva / Condividi» per scaricarlo o mandarlo.";
-  $("#ready").showModal();
+    for (const [k, r] of reels.entries()) { if (!S.blobs.has(r.id)) fresh++; await render(r, (p) => exp.set((k + p) / reels.length, reels.length > 1 ? `Reel ${k + 1} di ${reels.length}` : "Preparo il Reel"), abort.signal); }
+    exp.off(); if (fresh) count("salvati", fresh);
+    reels.forEach((r) => refreshPage(S.reels.indexOf(r)));
+    toShare = reels;
+    $("#readyTitle").textContent = reels.length > 1 ? `${reels.length} REEL PRONTI` : "REEL PRONTO";
+    $("#readyText").textContent = IOS ? "Tocca «Salva nelle Foto», poi «Salva video»." : "Tocca per scaricarlo o mandarlo.";
+    $("#ready").showModal();
+  } catch (e) { exp.off(); fail(e, "Esportazione non riuscita."); }
 }
-$("#readyClose").onclick = () => { $("#ready").close(); openRisultati(); };
+$("#saveAll").onclick = async () => { pause(false); if (await ask(`Salvare tutti i ${S.reels.length} Reel?`, "Salva nelle Foto")) saveReels(S.reels); };
+$("#readyClose").onclick = () => $("#ready").close();
 $("#readyShare").onclick = async () => {
-  const fs = toShare.map(fileOf);
-  try {
-    if (navigator.canShare?.({ files: fs })) { await navigator.share({ files: fs }); return; }
-  } catch (e) { if (e.name === "AbortError") return; }
+  const fs = toShare.map((r) => new File([S.blobs.get(r.id)], `REEL MAKER ${r.n}.mp4`, { type: "video/mp4" }));
+  $("#ready").close();
+  try { if (navigator.canShare?.({ files: fs })) { await navigator.share({ files: fs }); toast("Salvato ✓"); return; } } catch (e) { if (e.name === "AbortError") return; }
   for (const f of fs) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 };
 
-// ── PUBBLICA (Marimar)
-let pubReels = [], confirmNow = false;
-$("#pubblica").onclick = () => openPub(S.reels);
-$("#homeMarimar").onclick = () => openPub([]);
+// ── PUBBLICA (Marimar), come MarimarSheet dell'app
+let pubErr = "", confirmNow = false, pubLoading = false;
+$("#publish").onclick = () => { pause(false); openPub(); };
 $("#pubClose").onclick = () => $("#pub").close();
-async function openPub(reels) {
-  pubReels = reels; confirmNow = false; $("#pub").showModal(); renderPub();
-  if (M.token) { try { await refresh(); } catch (e) { pubErr = e.message; } renderPub(); }
+async function openPub() {
+  confirmNow = false; pubErr = ""; $("#pub").showModal(); renderPub();
+  if (M.token) { pubLoading = true; renderPub(); try { await refresh(); } catch (e) { pubErr = e.message; } pubLoading = false; renderPub(); }
 }
-let pubErr = "";
+const dot = (on) => `<span class="dot">${on ? ico("check") : ""}</span>`;
 function renderPub() {
-  const B = $("#pubBody");
+  const B = $("#pubBody"), F = $("#pubFoot");
   if (!M.token) {
-    B.innerHTML = `<section><h2 class="wide">MARI<span style="color:var(--o)">MAR</span></h2>
-      <p class="muted">Collega il planner una volta sola: poi i Reel vanno da qui a Marimar, che li programma e li pubblica.</p>
-      <ol class="steps"><li><b>1</b>Apri Marimar › Impostazioni › API.</li><li><b>2</b>Crea un token «Lettura e scrittura» e copialo (lo vedi una volta sola).</li><li><b>3</b>Incollalo qui sotto. Resta solo su questo telefono.</li></ol>
-      <a class="ghost" style="display:grid;place-items:center;text-decoration:none" href="https://marimar.dazehub.app/settings?tab=api" target="_blank" rel="noopener">Apri Marimar</a>
+    B.innerHTML = `<p class="wide t26">MARI<span class="o">MAR</span></p>
+      <p class="sub">Collega il planner una volta sola: poi i Reel vanno da qui a Marimar, che li programma e li pubblica anche col Mac spento.</p>
+      <div class="steps">${["Apri Marimar › Impostazioni › API.", "Crea un token «Lettura e scrittura» e copialo (lo vedi una volta sola).", "Torna qui, incollalo e tocca «Collega»."].map((t, k) => `<div><b class="num">${k + 1}</b><span>${t}</span></div>`).join("")}</div>
+      <a class="cardbtn" href="https://marimar.dazehub.app/settings?tab=api" target="_blank" rel="noopener">Apri Marimar</a>
       <input id="mTok" class="field" type="password" placeholder="mrm_…" autocomplete="off" />
-      <button class="big" id="mGo">Collega</button>
-      <p class="warn">${esc(pubErr)}</p></section>`;
-    $("#mGo").onclick = async () => { pubErr = ""; $("#mGo").disabled = true; try { await connect($("#mTok").value); } catch (e) { pubErr = e.message; } renderPub(); };
+      ${pubErr ? `<p class="warn">⚠︎ ${esc(pubErr)}</p>` : ""}`;
+    F.innerHTML = `<button class="big" id="mGo">${pubLoading ? "Collego…" : "Collega"}</button>`;
+    $("#mGo").onclick = async () => { pubErr = ""; pubLoading = true; renderPub(); try { await connect($("#mTok")?.value || ""); } catch (e) { pubErr = e.message; } pubLoading = false; renderPub(); };
     return;
   }
-  if (!M.brands.length) { B.innerHTML = `<p class="muted">Apro Marimar…</p><p class="warn">${esc(pubErr)}</p><button class="ghost" id="mOut">Scollega Marimar</button>`; $("#mOut").onclick = () => { forgetMarimar(); renderPub(); }; return; }
-  const waiting = M.plan(pubReels).length, nowStr = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  if (!M.brands.length) { B.innerHTML = pubErr ? `<p class="warn">⚠︎ ${esc(pubErr)}</p>` : `<p class="sub">Apro Marimar…</p>`; F.innerHTML = ""; return; }
   M.start ||= new Date(Date.now() + 3600e3);
-  const ev = M.everyHours, everyTxt = ev % 24 === 0 ? (ev === 24 ? "Uno al giorno" : `Uno ogni ${ev / 24} giorni`) : `Uno ogni ${ev} ore`;
+  const waiting = M.plan(S.reels).length, ev = M.everyHours;
+  const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
   B.innerHTML = `
-    ${pubErr ? `<p class="warn">${esc(pubErr)}</p>` : ""}
-    <section><h3>Profili</h3>
-      ${M.brands.map((b) => `<button class="opt ${M.chosen.has(b.id) ? "on" : ""}" data-b="${b.id}"><span class="dot"></span><span><b>${esc(label(b))}</b><small>${esc(M.nets(b).map((n) => NET_NAME[n]).join(" · ") || "Nessun account collegato")}</small></span></button>`).join("")}
+    ${pubErr ? `<p class="warn">⚠︎ ${esc(pubErr)}</p>` : ""}
+    <div class="sec"><h3>Profili</h3>
+      ${M.brands.map((b) => `<button class="opt ${M.chosen.has(b.id) ? "on" : ""}" data-b="${b.id}">${dot(M.chosen.has(b.id))}<span><b>${esc(label(b))}</b><small>${esc(M.nets(b).map((n) => NET_NAME[n]).join(" · ") || "Nessun account collegato")}</small></span></button>`).join("")}
+      ${M.brands.length > 1 ? `<div class="smallrow"><button data-allb>Tutti</button><button data-noneb>Nessuno</button></div>` : ""}
       ${M.chosen.size > 1 ? `<div class="seg"><button data-all="0" class="${!M.toAll ? "on" : ""}">A turno</button><button data-all="1" class="${M.toAll ? "on" : ""}">Su tutti</button></div>
-      <p class="muted tiny">${M.toAll ? `Ogni Reel esce su tutti i ${M.chosen.size} profili.` : `I Reel si dividono tra i ${M.chosen.size} profili: ognuno esce su un profilo solo, a turno.`}</p>` : ""}
-    </section>
-    <section><h3>Dove</h3>
+        <p class="foot">${M.toAll ? `Ogni Reel esce su tutti i ${M.chosen.size} profili.` : `I Reel si dividono tra i ${M.chosen.size} profili: ognuno esce su un profilo solo, a turno.`}</p>` : ""}
+    </div>
+    <div class="sec"><h3>Dove</h3>
       ${M.available.length ? M.available.map((n) => { const accs = M.picked.flatMap((b) => b.connections || []).filter((c) => c.network === n), names = accs.map((c) => c.username || c.name).filter(Boolean).map((x) => (x.startsWith("@") ? x : "@" + x));
-        return `<button class="opt ${M.networks.has(n) ? "on" : ""}" data-n="${n}"><span class="dot"></span><span><b>${NET_NAME[n]}</b><small>${esc(names.join(", "))}${accs.some((c) => (c.status || "ok") !== "ok") ? " · <span class='warn'>Da ricollegare</span>" : ""}</small></span></button>`; }).join("")
-        : `<p class="muted">${M.chosen.size ? "I profili scelti non hanno account collegati in Marimar." : "Scegli almeno un profilo."}</p>`}
-    </section>
-    <section><h3>Didascalia</h3><textarea id="mCap" class="field" rows="4" placeholder="Testo del post, hashtag… (uguale per tutti)">${esc(M.caption)}</textarea></section>
-    <section><h3>Quando</h3>
+        return `<button class="opt ${M.networks.has(n) ? "on" : ""}" data-n="${n}">${dot(M.networks.has(n))}<span><b>${NET_NAME[n]}</b>${names.length ? `<small>${esc(names.join(", "))}</small>` : ""}</span>${accs.some((c) => (c.status || "ok") !== "ok") ? `<span class="re">Da ricollegare</span>` : ""}</button>`; }).join("")
+        : `<p class="sub">${M.chosen.size ? "I profili scelti non hanno account collegati in Marimar." : "Scegli almeno un profilo."}</p>`}
+    </div>
+    <div class="sec"><h3>Didascalia</h3><textarea id="mCap" class="editor" style="height:120px" placeholder="Testo del post, hashtag… (uguale per tutti)">${esc(M.caption)}</textarea></div>
+    <div class="sec"><h3>Quando</h3>
       <div class="seg">${Object.entries(QUANDO).map(([k, [l]]) => `<button data-q="${k}" class="${M.quando === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      <p class="tiny ${M.quando === "subito" ? "warn" : "muted"}">${QUANDO[M.quando][1]}</p>
-      ${M.quando === "programma" ? `<label class="row">Il primo <input id="mStart" class="field small" type="datetime-local" value="${nowStr(M.start)}" /></label>
-        <div class="row"><span>${everyTxt}</span><span><button class="icon" id="mLess">−</button> <button class="icon" id="mMore">+</button></span></div>` : ""}
-    </section>
-    ${pubReels.length ? `<p class="muted tiny">${waiting} post da mandare. Quelli già mandati a un profilo non li rimando. Li ritrovi nel planner di Marimar, dove puoi spostarli o cambiarli.</p>
-      ${confirmNow ? `<p class="warn">Pubblicare subito ${waiting} post su ${esc(M.picked.map(label).join(", "))}? Non si torna indietro.</p>` : ""}
-      <button class="big" id="mSend" ${!waiting || !M.networks.size ? "disabled" : ""}>${!waiting ? (M.chosen.size ? "Già su Marimar" : "Scegli un profilo") : M.quando === "bozze" ? `Metti ${waiting} post nel planner` : M.quando === "subito" ? (confirmNow ? "Sì, pubblica adesso" : `Pubblica ${waiting} post adesso`) : `Programma ${waiting} post`}</button>`
-      : `<p class="muted tiny">Le scelte restano salvate: quando hai dei Reel, tocca «Pubblica».</p>`}
-    <div class="row" style="margin-top:14px"><a href="https://marimar.dazehub.app/planner" target="_blank" rel="noopener" class="tiny" style="color:var(--o)">Apri il planner</a><button class="ghost" style="width:auto;padding:0 14px;height:38px" id="mOut">Scollega Marimar</button></div>`;
+      <p class="foot" style="${M.quando === "subito" ? "color:#ff9f0a" : ""}">${QUANDO[M.quando][1]}</p>
+      ${M.quando === "programma" ? `<div class="dt"><span>Il primo</span><input id="mStart" type="datetime-local" value="${local(M.start)}" /></div>
+        <div class="dt stepper"><span>${ev % 24 === 0 ? (ev === 24 ? "Uno al giorno" : `Uno ogni ${ev / 24} giorni`) : `Uno ogni ${ev} ore`}</span><span><button id="mLess">−</button><button id="mMore">+</button></span></div>` : ""}
+    </div>
+    <p class="foot">${waiting} post da mandare. Quelli già mandati a un profilo non li rimando. Li ritrovi nel planner di Marimar, dove puoi spostarli o cambiarli.</p>
+    <div class="foot-links"><a href="https://marimar.dazehub.app/planner" target="_blank" rel="noopener">Apri il planner</a><button id="mOut">Scollega Marimar</button></div>`;
+  const ready = waiting > 0 && M.networks.size > 0;
+  F.innerHTML = `<button class="big ${ready ? "" : "dim"}" id="mSend">${!waiting ? (M.chosen.size ? "Già su Marimar" : "Scegli un profilo") : M.quando === "bozze" ? `Metti ${waiting} post nel planner` : M.quando === "subito" ? `Pubblica ${waiting} post adesso` : `Programma ${waiting} post`}</button>`;
   B.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { const id = +b.dataset.b; M.chosen.has(id) ? M.chosen.delete(id) : M.chosen.add(id); M.fixNetworks(); M.save(); renderPub(); }));
+  B.querySelector("[data-allb]")?.addEventListener("click", () => { M.chosen = new Set(M.brands.map((b) => b.id)); M.networks = new Set(M.available.filter((n) => n !== "facebook")); M.save(); renderPub(); });
+  B.querySelector("[data-noneb]")?.addEventListener("click", () => { M.chosen = new Set(); M.save(); renderPub(); });
   B.querySelectorAll("[data-all]").forEach((b) => (b.onclick = () => { M.toAll = b.dataset.all === "1"; M.save(); renderPub(); }));
   B.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { const n = b.dataset.n; M.networks.has(n) ? M.networks.delete(n) : M.networks.add(n); M.save(); renderPub(); }));
-  B.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => { M.quando = b.dataset.q; confirmNow = false; M.save(); renderPub(); }));
+  B.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => { M.quando = b.dataset.q; M.save(); renderPub(); }));
   $("#mCap").oninput = (e) => { M.caption = e.target.value; M.save(); };
-  if ($("#mStart")) $("#mStart").onchange = (e) => { const d = new Date(e.target.value); if (!isNaN(d)) M.start = d; };
-  if ($("#mLess")) $("#mLess").onclick = () => { M.everyHours = Math.max(1, M.everyHours - (M.everyHours > 24 ? 24 : 1)); M.save(); renderPub(); };
-  if ($("#mMore")) $("#mMore").onclick = () => { M.everyHours = Math.min(168, M.everyHours + (M.everyHours >= 24 ? 24 : 1)); M.save(); renderPub(); };
-  $("#mOut").onclick = () => { if (confirm("Scollegare Marimar da questo telefono?")) { forgetMarimar(); renderPub(); } };
-  if ($("#mSend")) $("#mSend").onclick = () => { if (M.quando === "subito" && !confirmNow) { confirmNow = true; return renderPub(); } go(); };
+  $("#mStart")?.addEventListener("change", (e) => { const d = new Date(e.target.value); if (!isNaN(d)) M.start = d; });
+  $("#mLess")?.addEventListener("click", () => { M.everyHours = Math.max(1, M.everyHours - (M.everyHours > 24 ? 24 : 1)); M.save(); renderPub(); });
+  $("#mMore")?.addEventListener("click", () => { M.everyHours = Math.min(168, M.everyHours + (M.everyHours >= 24 ? 24 : 1)); M.save(); renderPub(); });
+  $("#mOut").onclick = async () => { if (await ask("Scollegare Marimar da questo telefono?", "Scollega")) { forgetMarimar(); renderPub(); } };
+  $("#mSend").onclick = async () => {
+    if (!ready) return;
+    if (M.quando === "subito" && !(await ask(`Pubblicare subito ${waiting} post su ${M.picked.map(label).join(", ")}?`, "Pubblica adesso"))) return;
+    go();
+  };
 }
 async function go() {
   $("#pub").close();
-  abort = new AbortController();
-  busy.on("PUBBLICO", "", true);
+  exp.on("Preparo i Reel");
   try {
-    const n = await send(pubReels, (r, onP) => render(r, onP, abort.signal), (p, t) => busy.set(p, t));
-    busy.off();
+    const n = await send(S.reels, (r, onP) => render(r, onP, abort.signal), (p, t) => exp.set(p, t));
+    exp.off();
     count("pubblicati", n, { quando: M.quando, profili: M.picked.map(label), reti: [...M.networks] });
     toast(n ? (M.quando === "bozze" ? `${n} post nelle bozze di Marimar ✓` : M.quando === "subito" ? `${n} post in uscita ✓` : `${n} post programmati ✓`) : "Niente da mandare.", 4000);
   } catch (e) {
-    busy.off();
-    if (M.lastSent) count("pubblicati", M.lastSent, { quando: M.quando, profili: M.picked.map(label), reti: [...M.networks] }); // quelli partiti prima dell'errore
-    if (e.name !== "AbortError") { pubErr = e.message; $("#pub").showModal(); renderPub(); } }
+    exp.off();
+    if (M.lastSent) count("pubblicati", M.lastSent, { quando: M.quando, profili: M.picked.map(label), reti: [...M.networks] });
+    if (e.name !== "AbortError") { pubErr = e.message; $("#pub").showModal(); renderPub(); }
+  }
 }
 
 init();

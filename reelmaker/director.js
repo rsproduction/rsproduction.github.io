@@ -18,29 +18,32 @@ export function makeReels(m, count = 6, seed = Date.now() % 100000) {
 export function regenerate(m, reel, seed = Date.now() % 100000) {
   const r = rng(seed); let a = reel.a, b = reel.b;
   if (m.dur > (b - a) + 4 && r() < 0.6) { const w = windows(m, 1, seed, [reel])[0]; if (w) ({ a, b } = w); }
-  return { ...plan(m, a, b, seed, reel.n), style: reel.style };
+  return plan({ ...m, style: reel.style }, a, b, seed, reel.n);
 }
 
+// durata dei Reel dalle Regolazioni: fino a 15 s, 15-30 s, 30-60 s
+const span = (m) => { const mx = m.opts?.maxDur || 15; return mx === 15 ? [8, 15] : mx === 30 ? [15, 30] : [30, 60]; };
+
 function windows(m, count, seed, avoid = []) {
-  const r = rng(seed), { dur, an } = m;
-  if (dur <= 22) return Array.from({ length: count }, () => ({ a: 0, b: dur }));
+  const r = rng(seed), { dur, an } = m, [lo, hi] = span(m);
+  if (dur <= hi + 2) return Array.from({ length: count }, () => ({ a: 0, b: dur }));
   const beats = an.beats.length > 8 ? an.beats : Array.from({ length: Math.floor(dur * 2) }, (_, i) => i * 0.5);
   const out = [...avoid.map((x) => ({ a: x.a, b: x.b }))], made = [];
   for (let k = 0; k < count; k++) {
-    const L = 12 + Math.floor(r() * 7); let best = null, bestV = -1e9;
+    const L = lo + r() * (hi - lo); let best = null, bestV = -1e9;
     for (let tries = 0; tries < 60; tries++) {
       let a = beats[Math.floor(r() * beats.length)]; if (a + L > dur) a = Math.max(0, dur - L);
       // se c'è testo, parti poco prima di una frase
       if (m.words.length) { const w = m.words.find((x) => x.s >= a - 0.2); if (w && w.s - a < 2.5) a = Math.max(0, w.s - 0.25); }
       const b = snap(beats, a + L) ?? a + L;
-      if (b - a < 8 || b > dur + 0.01) continue;
+      if (b - a < lo * 0.8 || b > dur + 0.01) continue;
       let e = 0; for (let t = a; t < b; t += 0.5) e += energyAt(an, t); e /= (b - a) * 2;
       const wd = m.words.filter((x) => x.s >= a && x.e <= b).length / (b - a);
       const overlap = out.reduce((s, o) => s + Math.max(0, Math.min(b, o.b) - Math.max(a, o.a)), 0) / (b - a);
       const v = e + Math.min(0.6, wd * 0.15) - overlap * 0.9 + r() * 0.05;
       if (v > bestV) { bestV = v; best = { a, b }; }
     }
-    if (!best) best = { a: 0, b: Math.min(dur, L) };
+    if (!best) best = { a: 0, b: Math.min(dur, hi) };
     out.push(best); made.push(best);
   }
   return made;
@@ -48,7 +51,9 @@ function windows(m, count, seed, avoid = []) {
 const snap = (beats, t) => { let b = null; for (const x of beats) if (Math.abs(x - t) < 0.6 && (b === null || Math.abs(x - t) < Math.abs(b - t))) b = x; return b; };
 
 function plan(m, a, b, seed, n) {
-  const r = rng(seed), dur = b - a, style = m.style || "urban", st = STYLES[style];
+  const r = rng(seed), dur = b - a, o = m.opts || {};
+  const style = m.style || Object.keys(STYLES)[Math.floor(r() * Object.keys(STYLES).length)], st = STYLES[style]; // nessuno stile = Sorprendimi
+  if (o.beatSync === false) { m = { ...m, an: { ...m.an, beats: Array.from({ length: Math.ceil(m.dur / 0.6) }, (_, i) => i * 0.6), strong: [] } }; }
   // tagli: sui beat, più fitti quando la musica spinge
   const beats = m.an.beats.filter((t) => t > a + 0.2 && t < b - 0.2).map((t) => t - a);
   const strong = new Set(m.an.strong.filter((t) => t > a && t < b).map((t) => (t - a).toFixed(2)));
@@ -61,7 +66,7 @@ function plan(m, a, b, seed, n) {
   const used = new Array(m.clips.length).fill(0), segs = [];
   for (let k = 0; k < cuts.length - 1; k++) {
     const t0 = cuts[k], t1 = cuts[k + 1], len = t1 - t0, e = energyAt(m.an, t0 + a);
-    const seg = { t0, t1, zoom: 1, dx: 0, dy: 0, fx: k === 0 ? "none" : strong.has(t0.toFixed(2)) ? "flash" : "punch" };
+    const seg = { t0, t1, zoom: 1, dx: 0, dy: 0, fx: k === 0 ? "none" : strong.has(t0.toFixed(2)) && !o.reduceFlashes ? "flash" : "punch" };
     if (m.mode === "montaggio") {
       // prima le clip meno usate
       const min = Math.min(...used), pool = used.map((u, i) => [u, i]).filter(([u]) => u === min).map(([, i]) => i);
@@ -77,7 +82,7 @@ function plan(m, a, b, seed, n) {
   }
   const words = markKeys(m.words.map((x, gi) => ({ ...x, gi })).filter((x) => x.e > a && x.s < b).map((x) => ({ ...x, s: Math.max(0, x.s - a), e: Math.min(dur, x.e - a) })), st.keyRate, seed);
   const title = words.slice(0, 6).map((w) => w.w).join(" ");
-  return { id: `r${Date.now().toString(36)}${(uid++).toString(36)}`, n, a, b, dur, style, seed, segs, words, title };
+  return { id: `r${Date.now().toString(36)}${(uid++).toString(36)}`, n, a, b, dur, style, seed, segs, words, title, intensity: o.intensity ?? 0.7, calm: !!o.reduceFlashes };
 }
 
 /** Che pezzo di sorgente serve al tempo t del Reel. */

@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <!-- pagina privata: non va su Google e non è collegata dal sito -->
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <meta name="referrer" content="no-referrer" />
@@ -18,159 +18,201 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block" />
-  <link rel="stylesheet" href="app.css?v=1" />
+  <link rel="stylesheet" href="app.css?v=2" />
   <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
 </head>
 <body>
+  <!-- icone (stile SF Symbols) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M3.5 9.5h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="4" y="7" width="13" height="13" rx="2.5" fill="currentColor"/><path d="M7 4.5h11.5a2 2 0 0 1 2 2V18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" fill="currentColor"/><circle cx="17.5" cy="16" r="2.8" fill="currentColor"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5" fill="currentColor"/><path d="M16.5 10.5l4.5-3v9l-4.5-3z" fill="currentColor"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.5 12.3l3 3 6-6.3" stroke="#000" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v14M5.5 11.5L12 18l6.5-6.5" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-regen" viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 0 1 13-3.5L19.5 9M19.5 4.5V9H15M19.5 14a7.5 7.5 0 0 1-13 3.5L4.5 15M4.5 19.5V15H9" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M3 18L8 6l5 12M4.8 14h6.4M15 10.5c1-1.2 4.5-1.6 5 .8V18M20 14c-2-.3-5 .1-5 2.1 0 2.2 4 2 5-.6" stroke="currentColor" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-6.5 18-4-7.5L3 9.5z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h1.5M6.5 8v8M10 5v14M13.5 9v6M17 6.5v11M20.5 11v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-quote" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
   <!-- CODICE D'ACCESSO -->
   <section class="screen" id="gate" hidden>
-    <div class="pad center">
-      <h1 class="logo">REEL<br /><span>MAKER</span></h1>
-      <p class="muted">App privata. Inserisci il codice che ti ha dato Riccardo.</p>
-      <input id="gateCode" class="field" placeholder="Codice" autocapitalize="characters" autocomplete="off" spellcheck="false" />
+    <div class="col center">
+      <p class="wide t20">REEL <span class="o">MAKER</span></p>
+      <p class="sub">App privata. Inserisci il codice che ti ha dato Riccardo.</p>
+      <input id="gateCode" class="field code" placeholder="CODICE" autocapitalize="characters" autocomplete="off" spellcheck="false" />
       <button class="big" id="gateGo">Entra</button>
       <p class="err" id="gateErr"></p>
     </div>
   </section>
 
-  <!-- HOME -->
-  <section class="screen" id="home" hidden>
-    <header class="top">
-      <h1 class="logo small">REEL <span>MAKER</span></h1>
-      <button class="icon" id="homeMarimar" aria-label="Marimar">📅</button>
+  <!-- 1 — SCEGLI IL VIDEO -->
+  <section class="screen home" id="home" hidden>
+    <header class="hrow">
+      <p class="wide t20">REEL <span class="o">MAKER</span></p>
+      <a class="plain-ico" href="https://marimar.dazehub.app/planner" target="_blank" rel="noopener" aria-label="Planner Marimar"><svg><use href="#i-cal"/></svg></a>
     </header>
-    <div class="pad">
-      <p class="muted" id="hello"></p>
-      <label class="card choice" for="pickVideo">
-        <b class="wide">VIDEO + TESTO</b>
-        <span>Un video dal telefono: scegli la parte, il testo si sincronizza parola per parola.</span>
-      </label>
-      <input type="file" id="pickVideo" accept="video/*" hidden />
-      <button class="card choice" id="goMontaggi">
-        <b class="wide">MONTAGGI</b>
-        <span>Una o più clip + una canzone: tagli a tempo di musica.</span>
-      </button>
-      <div class="card hint" id="installHint" hidden></div>
-      <p class="muted tiny" id="support"></p>
+    <div class="grow"></div>
+    <label class="pick" for="pickVideo" aria-label="Scegli un video">
+      <span class="halo"></span><span class="disc"><svg id="plusIco"><use href="#i-plus"/></svg><i class="spin" id="homeSpin" hidden></i></span>
+    </label>
+    <input type="file" id="pickVideo" accept="video/*" hidden />
+    <input type="file" id="pickFile" accept="video/*,.mov,.mp4,.m4v" hidden />
+    <p class="wide t24 mt30" id="homeTitle">Scegli un video</p>
+    <label class="link" for="pickFile">oppure aprilo da File</label>
+    <button class="rowcard mt18" id="goMontaggi">
+      <span class="ibox"><svg><use href="#i-film"/></svg></span>
+      <span class="txt"><b class="wide t16">MONTAGGI</b><small>Clip + canzone, a tempo e con il testo</small></span>
+      <svg class="chev"><use href="#i-next"/></svg>
+    </button>
+    <div class="grow"></div>
+    <p class="hint" id="installHint" hidden></p>
+    <p class="hint warn" id="support" hidden></p>
+  </section>
+
+  <!-- 2 — TESTO E STILE -->
+  <section class="screen setup" id="setup" hidden>
+    <header class="navrow"><button class="plain-ico" id="setupBack" aria-label="Indietro"><svg><use href="#i-back"/></svg></button><button class="donebtn" id="typingDone" hidden>Fine</button></header>
+    <div class="scroll">
+      <div class="block">
+        <p class="wide t22">Il testo</p>
+        <div class="choices">
+          <button class="choice on" data-m="auto"><svg><use href="#i-wave"/></svg>Trascrivi tu</button>
+          <button class="choice" data-m="mine"><svg><use href="#i-quote"/></svg>Lo incollo io</button>
+        </div>
+        <p class="sub" id="autoTxt">Ascolto il video e scrivo ogni parola a tempo. Poi puoi correggerla.</p>
+        <textarea id="paste" class="editor" placeholder="Incolla qui il testo. Lo aggancio alla voce parola per parola." hidden></textarea>
+      </div>
+      <div class="block nopad">
+        <p class="wide t22 px">Lo stile</p>
+        <div class="hscroll" id="styles"></div>
+      </div>
+      <details class="regs">
+        <summary>Regolazioni<svg><use href="#i-chev-down"/></svg></summary>
+        <div class="regs-body">
+          <div class="stepper"><span id="countLbl">Reel da creare: 6</span><span><button id="cMinus">−</button><button id="cPlus">+</button></span></div>
+          <div class="seg" id="durSeg"><button data-d="15" class="on">Fino a 15 s</button><button data-d="30">15-30 s</button><button data-d="60">30-60 s</button></div>
+          <label class="sl">Energia degli effetti<input type="range" id="intensity" min="0" max="1" step="0.05" value="0.7" /></label>
+          <label class="tog">Tagli a tempo di musica<input type="checkbox" id="beatSync" checked /><i></i></label>
+          <label class="tog">Riduci i lampeggi<input type="checkbox" id="reduceFlashes" /><i></i></label>
+          <label class="tog">Lingua del testo
+            <select id="lang"><option value="italian">Italiano</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option><option value="">Automatica</option></select></label>
+        </div>
+      </details>
+    </div>
+    <div class="bottom"><button class="big" id="crea">Crea 6 Reel</button></div>
+  </section>
+
+  <!-- 3 — I TUOI REEL (si scorrono in verticale) -->
+  <section class="screen results" id="results" hidden>
+    <div class="pager" id="pager"></div>
+    <div class="topbar">
+      <button class="round" id="resClose" aria-label="Chiudi"><svg><use href="#i-x"/></svg></button>
+      <span class="grow"></span>
+      <button class="capsule" id="saveAll">Salva tutti</button>
+      <button class="capsule o" id="publish"><svg><use href="#i-send"/></svg>Pubblica</button>
     </div>
   </section>
+
+  <!-- LAVORO: cerchio con la percentuale -->
+  <div class="working" id="working" hidden>
+    <div class="ring"><svg viewBox="0 0 220 220"><circle cx="110" cy="110" r="96" class="bg"/><circle cx="110" cy="110" r="96" class="fg" id="ringFg"/></svg><b class="wide" id="ringPct">0</b></div>
+    <p class="wide t20" id="stage">Un attimo</p>
+    <p class="sub center" id="stageSub"></p>
+    <button class="link" id="workStop">Annulla</button>
+  </div>
 
   <!-- SCEGLI LA PARTE -->
-  <section class="screen" id="trim" hidden>
-    <header class="top"><button class="icon" data-back="home">‹</button><h2 class="wide">SCEGLI LA PARTE</h2><span></span></header>
-    <div class="pad">
+  <dialog class="sheet full" id="trim">
+    <div class="sheet-bar"><button class="tbtn" id="trimCancel">Annulla</button></div>
+    <div class="sheet-body">
+      <p class="wide t24">SCEGLI <span class="o">LA PARTE</span></p>
+      <p class="sub">Sposta Inizio e Fine sulla parte che ti serve: i Reel li monto solo da lì.</p>
       <video id="trimVideo" playsinline muted preload="auto"></video>
-      <div class="range">
-        <label>Inizio <b id="trimA">0:00</b><input type="range" id="trimStart" min="0" max="1" step="0.01" value="0" /></label>
-        <label>Fine <b id="trimB">0:00</b><input type="range" id="trimEnd" min="0" max="1" step="0.01" value="1" /></label>
-        <p class="muted tiny" id="trimLen"></p>
-      </div>
-      <button class="big" id="trimUse">Usa questa parte</button>
-      <button class="ghost" id="trimAll">Usa tutto il video</button>
+      <div class="trow"><span>Inizio</span><b id="trimA">0:00.0</b></div>
+      <input type="range" id="trimStart" min="0" max="1" step="0.05" value="0" />
+      <div class="trow"><span>Fine</span><b id="trimB">0:00.0</b></div>
+      <input type="range" id="trimEnd" min="0" max="1" step="0.05" value="1" />
+      <div class="trow sum"><b id="trimLen">Parte scelta: 0:00.0</b><button class="tbtn o" id="trimPlay"><svg><use href="#i-play"/></svg>Riproduci</button></div>
     </div>
-  </section>
-
-  <!-- MONTAGGI -->
-  <section class="screen" id="montaggi" hidden>
-    <header class="top"><button class="icon" data-back="home">‹</button><h2 class="wide">MONTAGGI</h2><span></span></header>
-    <div class="pad">
-      <label class="card choice" for="pickClips"><b>Clip</b><span id="clipsLbl">Scegli una o più clip dal rullino</span></label>
-      <input type="file" id="pickClips" accept="video/*" multiple hidden />
-      <label class="card choice" for="pickSong"><b>Canzone</b><span id="songLbl">Da File (mp3, m4a, wav) o l'audio di un video</span></label>
-      <input type="file" id="pickSong" accept="audio/*,video/*,.mp3,.m4a,.wav,.aac" hidden />
-      <button class="big" id="monta">Monta</button>
-      <p class="muted tiny" id="montaWhy"></p>
-    </div>
-  </section>
-
-  <!-- TESTO -->
-  <section class="screen" id="testo" hidden>
-    <header class="top"><button class="icon" id="testoBack">‹</button><h2 class="wide">TESTO</h2><span></span></header>
-    <div class="pad">
-      <div class="seg" id="testoMode">
-        <button data-m="trascrivi" class="on">Trascrivi</button><button data-m="incolla">Incolla</button><button data-m="niente">Senza testo</button>
-      </div>
-      <div id="tTrascrivi">
-        <p class="muted">Il telefono ascolta e scrive il testo da solo, parola per parola. La prima volta scarica il modello (circa 100 MB, poi resta).</p>
-        <label class="row">Lingua
-          <select id="lang" class="field small"><option value="italian">Italiano</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option><option value="">Automatica</option></select>
-        </label>
-      </div>
-      <div id="tIncolla" hidden>
-        <textarea id="paste" class="field" rows="9" placeholder="Incolla qui il testo (una riga per frase)"></textarea>
-        <label class="check"><input type="checkbox" id="pasteSync" checked /> Sincronizza con la voce (più preciso, trascrive anche)</label>
-      </div>
-      <div id="tNiente" hidden><p class="muted">Reel senza scritte: solo tagli ed effetti a tempo.</p></div>
-      <button class="big" id="testoGo">Avanti</button>
-    </div>
-  </section>
-
-  <!-- STILE -->
-  <section class="screen" id="stile" hidden>
-    <header class="top"><button class="icon" data-back="testo">‹</button><h2 class="wide">STILE</h2><span></span></header>
-    <div class="pad">
-      <div class="styles" id="styles"></div>
-      <button class="big" id="genera">Genera 6 Reel</button>
-    </div>
-  </section>
-
-  <!-- RISULTATI -->
-  <section class="screen" id="risultati" hidden>
-    <header class="top"><button class="icon" id="resHome">⌂</button><h2 class="wide">I TUOI REEL</h2><button class="icon" id="resText" aria-label="Testo">Aa</button></header>
-    <div class="pad">
-      <div class="grid" id="grid"></div>
-      <button class="big" id="pubblica">Pubblica</button>
-      <div class="two"><button class="ghost" id="salvaTutti">Salva tutti</button><button class="ghost" id="cambiaStile">Cambia stile</button></div>
-      <button class="ghost" id="altri">Altri 6 Reel</button>
-    </div>
-  </section>
-
-  <!-- PLAYER -->
-  <dialog id="player">
-    <div class="pl">
-      <canvas id="plCanvas" width="540" height="960"></canvas>
-      <div class="pl-bar">
-        <button class="icon" id="plClose">✕</button>
-        <button class="icon" id="plPlay">▶</button>
-        <button class="icon" id="plRegen" aria-label="Rigenera">↻</button>
-        <button class="pill" id="plSave">Salva</button>
-      </div>
-    </div>
+    <div class="sheet-foot"><button class="big" id="trimUse">Usa questa parte</button><button class="link" id="trimAll">Usa tutto il video</button></div>
   </dialog>
 
-  <!-- PAROLE -->
-  <dialog id="words" class="sheet">
-    <header class="top"><h2 class="wide">PAROLE</h2><button class="icon" id="wordsClose">✕</button></header>
-    <p class="muted tiny">Tocca una parola per correggerla. I tempi restano gli stessi.</p>
-    <div class="chips" id="chips"></div>
+  <!-- MONTAGGI -->
+  <dialog class="sheet full" id="montaggi">
+    <div class="sheet-bar"><button class="tbtn" id="montClose">Chiudi</button></div>
+    <div class="sheet-body gap26">
+      <div><p class="wide t26">MON<span class="o">TAGGI</span></p>
+        <p class="sub">Scegli le clip e la canzone. Le taglio a tempo di musica, con effetti e testo sincronizzato. Poi puoi modificare tutto.</p></div>
+      <div class="step"><div class="stephead"><b class="num">1</b><span><b>Le clip</b><small id="clipsSub">Una o più clip dal rullino (anche una sola)</small></span></div>
+        <label class="pickrow" for="pickClips" id="clipsRow"><svg class="ic"><use href="#i-film"/></svg><span id="clipsLbl">Scegli le clip</span><svg class="end"><use href="#i-next"/></svg></label>
+        <input type="file" id="pickClips" accept="video/*" multiple hidden /></div>
+      <div class="step"><div class="stephead"><b class="num">2</b><span><b>La canzone</b><small id="songSub">Un file audio (mp3, m4a, wav) o l'audio di un video</small></span></div>
+        <label class="pickrow" for="pickSong" id="songRow"><svg class="ic"><use href="#i-music"/></svg><span>Da File</span><svg class="end"><use href="#i-next"/></svg></label>
+        <input type="file" id="pickSong" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden />
+        <label class="pickrow" for="pickSongVid" id="songVidRow"><svg class="ic"><use href="#i-video"/></svg><span>Dall'audio di un video</span><svg class="end"><use href="#i-next"/></svg></label>
+        <input type="file" id="pickSongVid" accept="video/*" hidden /></div>
+      <p class="foot">Il testo lo scegli dopo: lo incolli tu o lo trascrivo dalla canzone.</p>
+    </div>
+    <div class="sheet-foot"><p class="missing" id="montaWhy" hidden></p><button class="big" id="monta">Monta</button></div>
+  </dialog>
+
+  <!-- CAMBIA STILE (di un Reel) -->
+  <dialog class="sheet low" id="styleSheet">
+    <div class="sheet-body"><div class="row-between"><p class="wide t20">Cambia stile</p><button class="tbtn o" id="styleDone">Fine</button></div></div>
+    <div class="hscroll" id="styleList"></div>
+  </dialog>
+
+  <!-- PAROLA -->
+  <dialog class="sheet low word" id="wordSheet">
+    <div class="sheet-body">
+      <div class="row-between"><input id="wText" class="wide t24 wordin" /><button class="tbtn" id="wReset" hidden>Ripristina</button><button class="tbtn o" id="wDone">Fine</button></div>
+      <div class="colors" id="wColors"></div>
+      <label class="sl row"><span class="aa small">A</span><input type="range" id="wScale" min="0.4" max="2.5" step="0.05" value="1" /><span class="aa">A</span></label>
+      <label class="sl row"><span class="ud">↕</span><input type="range" id="wDy" min="-0.4" max="0.35" step="0.01" value="0" /></label>
+      <label class="tog">Parola in evidenza (neon)<input type="checkbox" id="wKey" /><i></i></label>
+    </div>
   </dialog>
 
   <!-- PUBBLICA -->
-  <dialog id="pub" class="sheet">
-    <header class="top"><h2 class="wide">PUBBLICA</h2><button class="icon" id="pubClose">✕</button></header>
-    <div id="pubBody"></div>
+  <dialog class="sheet full" id="pub">
+    <div class="sheet-bar"><span class="navtitle">Pubblica</span><button class="tbtn o" id="pubClose">Chiudi</button></div>
+    <div class="sheet-body" id="pubBody"></div>
+    <div class="sheet-foot" id="pubFoot"></div>
+  </dialog>
+
+  <!-- CONFERME -->
+  <dialog class="alert" id="ask">
+    <p id="askText"></p>
+    <button class="abtn" id="askYes"></button>
+    <button class="abtn muted" id="askNo">Annulla</button>
   </dialog>
 
   <!-- PRONTO DA SALVARE -->
-  <dialog id="ready" class="sheet small">
-    <h2 class="wide" id="readyTitle">PRONTO</h2>
-    <p class="muted" id="readyText"></p>
-    <button class="big" id="readyShare">Salva / Condividi</button>
-    <button class="ghost" id="readyClose">Chiudi</button>
+  <dialog class="alert" id="ready">
+    <p class="wide t20" id="readyTitle">PRONTO</p>
+    <p class="sub" id="readyText"></p>
+    <button class="big" id="readyShare">Salva nelle Foto</button>
+    <button class="abtn muted" id="readyClose">Chiudi</button>
   </dialog>
 
-  <!-- LAVORO IN CORSO -->
-  <div class="busy" id="busy" hidden>
-    <div class="busy-box">
-      <p class="wide" id="busyTitle">UN ATTIMO</p>
-      <div class="bar"><i id="busyBar"></i></div>
-      <p class="muted" id="busyText"></p>
-      <p class="muted tiny">Tieni l'app aperta e lo schermo acceso.</p>
-      <button class="ghost" id="busyStop" hidden>Annulla</button>
-    </div>
+  <!-- ESPORTAZIONE -->
+  <div class="exporting" id="exporting" hidden>
+    <b class="wide" id="expPct">0%</b>
+    <div class="bar"><i id="expBar"></i></div>
+    <p class="sub" id="expLbl"></p>
+    <button class="link" id="expStop">Annulla</button>
   </div>
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="app.js?v=1"></script>
+  <script type="module" src="app.js?v=2"></script>
 </body>
 </html>

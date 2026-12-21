@@ -127,7 +127,22 @@ const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCa
 export const tokens = (text) => text.replace(/\[[^\]]*\]/g, " ").split(/\s+/).map((w) => w.trim()).filter((w) => norm(w));
 export const clean = (w) => w.replace(/^[^\p{L}\p{N}'’]+|[^\p{L}\p{N}'’!?]+$/gu, "");
 
+// napoletano scritto da te ↔ italiano sentito dal modello voce: così le parole in dialetto si agganciano lo stesso
+const NAP = { nun: "non", o: "lo", a: "la", chesto: "questo", chesta: "questa", chisto: "questo", chista: "questa", chello: "quello", chella: "quella", chillo: "quello", chilli: "quelli",
+  comme: "come", pecche: "perche", je: "io", ije: "io", nuje: "noi", vuje: "voi", isso: "lui", essa: "lei", lloro: "loro", core: "cuore", sorde: "soldi", sord: "soldi", frate: "fratello", fratm: "fratello",
+  guaglione: "ragazzo", guagliona: "ragazza", guagliu: "ragazzi", cca: "qua", lla: "la", mo: "ora", sempe: "sempre", nient: "niente", cu: "con", pe: "per", nce: "ci", stu: "questo", sta: "questa",
+  ammore: "amore", cchiu: "piu", nisciuno: "nessuno", tutt: "tutto", tutte: "tutti", dint: "dentro", dinto: "dentro", fore: "fuori", ncoppa: "sopra", sotto: "sotto", aret: "dietro", nnanz: "davanti",
+  sta: "sta", tengo: "ho", tiene: "hai", tene: "ha", tenimmo: "abbiamo", aggio: "ho", agg: "ho", haje: "hai", simmo: "siamo", site: "siete", so: "sono", si: "sei", e: "e", fa: "fa", fatto: "fatto",
+  saccio: "so", vulesse: "vorrei", voglio: "voglio", vaco: "vado", vaje: "vai", jamme: "andiamo", jammo: "andiamo", veco: "vedo", vide: "vedi", dico: "dico", dice: "dice", parla: "parla",
+  mamma: "mamma", pate: "padre", figlio: "figlio", notte: "notte", juorno: "giorno", ajere: "ieri", dimane: "domani", vita: "vita", munno: "mondo", strada: "strada", via: "via", casa: "casa",
+  napule: "napoli", buono: "buono", bbuono: "buono", malamente: "male", tropp: "troppo", poco: "poco", niente: "niente", ancora: "ancora", ogne: "ogni", quann: "quando", quanno: "quando", addo: "dove", add: "dove" };
+const napIt = (w) => NAP[w] || (w.endsWith("e") && NAP[w.slice(0, -1)]) || null;
+
 function similarity(a, b) {
+  const it = napIt(a); if (it && it !== a) return Math.max(similarity0(a, b), similarity0(it, b));
+  return similarity0(a, b);
+}
+function similarity0(a, b) {
   if (!a || !b) return 0; if (a === b) return 1;
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) { const cur = [i]; for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }

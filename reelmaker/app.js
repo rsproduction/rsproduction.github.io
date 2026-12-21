@@ -299,7 +299,7 @@ $("#crea").onclick = async () => {
       for (const w of heardOk) { if (out && (w.s - last > 0.7 || n >= 7)) { out += "\n"; n = 0; } else if (out) out += " "; out += w.w; last = w.e; n++; }
       $("#paste").value = out; setMine(true); startPreviews();
       $("#paste").scrollIntoView({ block: "center", behavior: "smooth" });
-      return toast("Ecco il testo che ho sentito: correggi le parole sbagliate, poi tocca «Crea».", 6000);
+      return toast($("#lang").value === "neapolitan" ? "Ecco il testo: il napoletano lo sento come italiano, scrivi le parole in dialetto come le dici tu, poi tocca «Crea»." : "Ecco il testo che ho sentito: correggi le parole sbagliate, poi tocca «Crea».", 7000);
     }
     S.words = S.mine ? (heardOk && align(text, heardOk, S.audio.duration)) || estimate(text, S.an) : heardOk || [];
     work.on("Creo i Reel"); work.set(0.5);
@@ -336,7 +336,9 @@ async function heard() {
       } else if (data.type === "done") { clearInterval(timer); resolve(data.chunks); }
       else if (data.type === "error") { clearInterval(timer); worker.terminate(); worker = null; reject(new Error("Il telefono non riesce a trascrivere.")); }
     };
-    worker.postMessage({ audio, language: $("#lang").value || null, webgpu, phone, small }, [audio.buffer]);
+    // napoletano: il modello voce non ha il dialetto, ascolta come italiano (la lingua più vicina); poi correggi tu nel testo
+    const lang = $("#lang").value === "neapolitan" ? "italian" : $("#lang").value || null;
+    worker.postMessage({ audio, language: lang, webgpu, phone, small }, [audio.buffer]);
   }).finally(() => localStorage.removeItem("rm_asr_crash"));
   work.off();
   S.heard = fromWhisper(out);

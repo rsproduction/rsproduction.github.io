@@ -78,7 +78,7 @@ export const EMOJI = [
 ].map(([n, l]) => [n, [...new Set(l)]]);
 
 // emoji automatiche sulle parole chiave (italiano e slang)
-const AUTO = [[/fuoc|fiamm|brucia|fire|hot/i, "🔥"], [/sold|cash|money|euro|para|grana|ricc/i, "💸"], [/cuor|amor|ti amo|love|bacio/i, "❤️"], [/cuore spezz|lacrim|pian|triste|sad/i, "💔"],
+const AUTO = [[/^(core|ammore|vas[eo])/i, "❤️"], [/^(sord|denar|turnes)/i, "💸"], [/^(guaglion|uagli|fra(t|tm)|frà)/i, "🫂"], [/^(napul|vesuvi)/i, "🌋"], [/^(sole|'o sole)/i, "☀️"], [/^(o mare|mar)/i, "🌊"], [/^(ammacc|scugnizz)/i, "😈"], [/^(mamm|mammà)/i, "🙏🏽"], [/fuoc|fiamm|brucia|fire|hot/i, "🔥"], [/sold|cash|money|euro|para|grana|ricc/i, "💸"], [/cuor|amor|ti amo|love|bacio/i, "❤️"], [/cuore spezz|lacrim|pian|triste|sad/i, "💔"],
   [/morte|morto|dead|mort/i, "💀"], [/re\b|regina|king|queen|corona|boss/i, "👑"], [/notte|luna|night|moon/i, "🌙"], [/stell|star|sogn|dream/i, "✨"], [/diamant|ice|gioiell|oro|gold/i, "💎"],
   [/strad|street|quartier|blocco|zona|city|citt/i, "🏙️"], [/fumo|smoke|canna|weed/i, "💨"], [/freddo|ice|gel|cold/i, "🥶"], [/soldi|vincer|win|primo|campion/i, "🏆"], [/musica|beat|rap|flow|barre|mic/i, "🎤"],
   [/occhi|guard|vedo|eyes/i, "👀"], [/forza|forte|pal|strong/i, "💪🏽"], [/pace|peace/i, "✌🏽"], [/dio|prego|pray|bless/i, "🙏🏽"], [/vola|razzo|alto|sky|cielo/i, "🚀"], [/mare|onda|wave|ocean/i, "🌊"], [/cuore|heart/i, "🖤"]];

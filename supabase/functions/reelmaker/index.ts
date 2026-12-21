@@ -4,9 +4,11 @@
 //  *    /reelmaker/marimar/… (header x-reel-code, x-marimar-token) → inoltra a https://marimar.dazehub.app/api/v1/…
 // Serve perché l'API di Marimar non manda gli header CORS e il browser non la può chiamare da solo.
 // Il token Marimar dell'amico passa e basta: non viene salvato né scritto nei log.
-import { createClient } from "npm:@supabase/supabase-js@2";
-
-const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+// Niente supabase-js: all'avvio pesa troppo per il piano gratuito (WORKER_RESOURCE_LIMIT). Si parla col database via REST.
+const DB = Deno.env.get("SUPABASE_URL")! + "/rest/v1/", KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const dbHeaders = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json", Prefer: "return=minimal" };
+const db = (path: string, init: RequestInit = {}) => fetch(DB + path, { ...init, headers: { ...dbHeaders, ...(init.headers || {}) } });
+const seen = (code: string) => db(`reel_friends?code=eq.${encodeURIComponent(code)}`, { method: "PATCH", body: JSON.stringify({ last_seen: new Date().toISOString() }) });
 const ORIGINS = ["https://rsproduction.it", "https://www.rsproduction.it", "http://localhost:3200"];
 const MARIMAR = "https://marimar.dazehub.app/api/v1/";
 // Solo le strade di Marimar che servono all'app
@@ -28,7 +30,10 @@ const json = (req: Request, body: unknown, status = 200) =>
 
 async function friend(code: unknown) {
   if (typeof code !== "string" || code.length < 6 || code.length > 40) return null;
-  const { data } = await sb.from("reel_friends").select("code, name, active").eq("code", code).maybeSingle();
+  if (!/^[A-Z0-9]+$/i.test(code)) return null;
+  const r = await db(`reel_friends?select=code,name,active&code=eq.${encodeURIComponent(code)}`);
+  if (!r.ok) { console.error("reel_friends", r.status); return null; }
+  const [data] = await r.json();
   return data && data.active ? data : null;
 }
 
@@ -42,7 +47,7 @@ Deno.serve(async (req) => {
       const { code } = await req.json().catch(() => ({}));
       const f = await friend(code);
       if (!f) return json(req, { error: "Codice non valido o disattivato." }, 401);
-      await sb.from("reel_friends").update({ last_seen: new Date().toISOString() }).eq("code", f.code);
+      await seen(f.code);
       return json(req, { name: f.name });
     }
 
@@ -57,8 +62,8 @@ Deno.serve(async (req) => {
       const d = { modo: s(detail?.modo, 20), quando: s(detail?.quando, 20), stile: s(detail?.stile, 30),
         profili: Array.isArray(detail?.profili) ? detail.profili.slice(0, 10).map((p: unknown) => s(p, 60)) : undefined,
         reti: Array.isArray(detail?.reti) ? detail.reti.slice(0, 6).map((p: unknown) => s(p, 20)) : undefined };
-      await sb.from("reel_events").insert({ code: f.code, kind, n: num, detail: d });
-      await sb.from("reel_friends").update({ last_seen: new Date().toISOString() }).eq("code", f.code);
+      await db("reel_events", { method: "POST", body: JSON.stringify({ code: f.code, kind, n: num, detail: d }) });
+      await seen(f.code);
       return json(req, { ok: true });
     }
 

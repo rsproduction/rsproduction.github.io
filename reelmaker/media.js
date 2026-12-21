@@ -77,39 +77,59 @@ export async function to16k(buf) {
   return (await ctx.startRendering()).getChannelData(0);
 }
 
+/** Spostamento fisso dei beat trovati rispetto al colpo vero, misurato con click di prova. */
+const BEAT_LAG = 0.004;
 /** Beat, beat forti (inizio battuta), energia (0..1 ogni 0,1 s) e parti con suono. */
 export function analyse(buf) {
   const sr = buf.sampleRate, hop = Math.round(sr * 0.01), n = Math.floor(buf.length / hop);
   const L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
-  const rms = new Float32Array(n), hi = new Float32Array(n);
-  let prev = 0;
+  // tre bande (cassa < 150 Hz, medi, alti > 2 kHz) con filtri semplici, energia ogni 10 ms
+  const rms = new Float32Array(n), bl = new Float32Array(n), bm = new Float32Array(n), bh = new Float32Array(n);
+  const k1 = 1 - Math.exp(-2 * Math.PI * 150 / sr), k2 = 1 - Math.exp(-2 * Math.PI * 2000 / sr);
+  let l1 = 0, l2 = 0, m1 = 0;
   for (let f = 0; f < n; f++) {
-    let e = 0, h = 0;
-    for (let i = f * hop, end = i + hop; i < end; i++) { const x = (L[i] + R[i]) * 0.5; e += x * x; const d = x - prev; h += d * d; prev = x; }
-    rms[f] = Math.sqrt(e / hop); hi[f] = Math.log1p(1000 * Math.sqrt(h / hop));
+    let e = 0, el = 0, em = 0, eh = 0;
+    for (let i = f * hop, end = i + hop; i < end; i++) {
+      const x = (L[i] + R[i]) * 0.5; l1 += k1 * (x - l1); l2 += k1 * (l1 - l2); m1 += k2 * (x - m1);
+      const lo = l2, mid = m1 - l2, hi = x - m1; e += x * x; el += lo * lo; em += mid * mid; eh += hi * hi;
+    }
+    rms[f] = Math.sqrt(e / hop); bl[f] = Math.log1p(2e4 * el / hop); bm[f] = Math.log1p(2e4 * em / hop); bh[f] = Math.log1p(2e4 * eh / hop);
   }
-  // inizio dei colpi: salita dell'energia alta rispetto ai 50 ms prima
-  const onset = new Float32Array(n);
-  for (let f = 5; f < n; f++) { let m = 0; for (let k = 1; k <= 5; k++) m += hi[f - k]; onset[f] = Math.max(0, hi[f] - m / 5); }
-  // tempo: autocorrelazione tra 70 e 170 BPM, con preferenza intorno a 110
-  let best = 50, bestV = -1;
-  for (let lag = 35; lag <= 86; lag++) {
-    let v = 0; for (let f = lag; f < n; f++) v += onset[f] * onset[f - lag];
-    const bpm = 6000 / lag; v *= Math.exp(-0.5 * Math.pow(Math.log2(bpm / 110) / 0.7, 2));
+  // inizio dei colpi: quanto sale ogni banda (la cassa pesa di più), meno la media locale
+  const raw = new Float32Array(n), lowOn = new Float32Array(n);
+  for (let f = 1; f < n; f++) {
+    const dl = Math.max(0, bl[f] - bl[f - 1]);
+    lowOn[f] = dl; raw[f] = 1.5 * dl + Math.max(0, bm[f] - bm[f - 1]) + Math.max(0, bh[f] - bh[f - 1]);
+  }
+  const onset = new Float32Array(n); let acc = 0;
+  for (let f = 0; f < n; f++) { acc += raw[f] - (f >= 40 ? raw[f - 40] : 0); onset[f] = Math.max(0, raw[f] - acc / Math.min(f + 1, 40)); }
+  let mean = 0, sq = 0; for (let f = 0; f < n; f++) { mean += onset[f]; sq += onset[f] * onset[f]; }
+  mean /= Math.max(1, n); const sd = Math.sqrt(Math.max(1e-9, sq / Math.max(1, n) - mean * mean));
+  const on = Float32Array.from(onset, (v) => v / sd);
+  // tempo: autocorrelazione 60-200 BPM, preferenza intorno a 120, poi periodo preciso (frazioni di frame)
+  const ac = (lag) => { let v = 0; for (let f = lag; f < n; f++) v += on[f] * on[f - lag]; return v / Math.max(1, n - lag); };
+  const A = new Float32Array(206); for (let lag = 14; lag <= 205; lag++) A[lag] = ac(lag);
+  let best = 50, bestV = -Infinity;
+  for (let lag = 30; lag <= 100; lag++) {
+    const bpm = 6000 / lag, v = (A[lag] + 0.5 * A[2 * lag] + 0.25 * A[Math.round(lag / 2)]) * Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120) / 0.9, 2));
     if (v > bestV) { bestV = v; best = lag; }
   }
-  // fase: dove i colpi cadono meglio sulla griglia
-  let phase = 0, phaseV = -1;
-  for (let p = 0; p < best; p++) { let v = 0; for (let f = p; f < n; f += best) v += onset[f] + 0.5 * (onset[f - 1] || 0) + 0.5 * (onset[f + 1] || 0); if (v > phaseV) { phaseV = v; phase = p; } }
-  const beats = [];
-  for (let f = phase; f < n; f += best) {
-    let k = f; for (let j = Math.max(0, f - 3); j <= Math.min(n - 1, f + 3); j++) if (onset[j] > onset[k]) k = j; // aggancia al colpo vicino
-    beats.push(k / 100);
+  const y0 = A[best - 1], y1 = A[best], y2 = A[best + 1], den = y0 - 2 * y1 + y2;
+  const P = best + (den < 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y0 - y2) / den)) : 0);
+  // beat: programmazione dinamica (Ellis 2007), come nell'app: segue la canzone senza scivolare fuori tempo
+  const D = new Float32Array(n), B = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    let m = -Infinity, q = -1; const a = Math.max(0, Math.floor(i - 2 * P)), b = Math.ceil(i - P / 2);
+    for (let j = a; j < b; j++) { const l = Math.log((i - j) / P), v = D[j] - 100 * l * l; if (v > m) { m = v; q = j; } }
+    D[i] = on[i] + (q >= 0 && m > 0 ? m : 0); if (q >= 0 && m > 0) B[i] = q;
   }
-  // battuta: quale dei 4 beat è il più forte
+  let i = n - 1, hiD = -Infinity; for (let j = Math.max(0, Math.floor(n - P)); j < n; j++) if (D[j] > hiD) { hiD = D[j]; i = j; }
+  const frames = []; while (i >= 0) { frames.push(i); i = B[i]; } frames.reverse();
+  const beats = frames.map((f) => Math.max(0, f * 0.01 + BEAT_LAG));
+  // battuta: il beat con più cassa ogni 4
   let bar = 0, barV = -1;
-  for (let o = 0; o < 4; o++) { let v = 0; for (let i = o; i < beats.length; i += 4) v += onset[Math.round(beats[i] * 100)] || 0; if (v > barV) { barV = v; bar = o; } }
-  const strong = beats.filter((_, i) => i % 4 === bar);
+  for (let o = 0; o < 4; o++) { let v = 0; for (let k = o; k < frames.length; k += 4) v += lowOn[frames[k]] + 0.5 * (lowOn[frames[k] + 1] || 0); if (v > barV) { barV = v; bar = o; } }
+  const strong = beats.filter((_, k) => k % 4 === bar);
   // energia ogni 0,1 s, lisciata su 1 s, normalizzata
   const E = new Float32Array(Math.ceil(n / 10));
   for (let i = 0; i < E.length; i++) { let s = 0, c = 0; for (let f = i * 10 - 50; f < i * 10 + 50; f++) if (f >= 0 && f < n) { s += rms[f]; c++; } E[i] = c ? s / c : 0; }
@@ -118,7 +138,7 @@ export function analyse(buf) {
   // parti con suono (per distribuire il testo se non si trascrive)
   const sr2 = Array.from(rms).sort((a, b) => a - b), thr = Math.max(0.006, Math.min((sr2[Math.floor(sr2.length * 0.1)] || 0) * 1.5, (sr2[Math.floor(sr2.length * 0.5)] || 0) * 0.7));
   const voiced = new Uint8Array(Math.ceil(n / 5)); for (let i = 0; i < voiced.length; i++) { let s = 0; for (let f = i * 5; f < i * 5 + 5 && f < n; f++) s += rms[f]; voiced[i] = s / 5 > thr ? 1 : 0; }
-  return { duration: buf.duration, bpm: Math.round(6000 / best), beats, strong, energy: E, voiced };
+  return { duration: buf.duration, bpm: Math.round(6000 / P), beats, strong, energy: E, voiced };
 }
 export const energyAt = (an, t) => an.energy[Math.max(0, Math.min(an.energy.length - 1, Math.round(t * 10)))] || 0;
 

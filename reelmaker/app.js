@@ -346,13 +346,25 @@ async function heard() {
 }
 
 // ── 3. I TUOI REEL — pagine a tutto schermo, si scorrono in verticale
-const videos = new Map();
+const videos = new Map(), urls = new Map();
+const urlFor = (clip) => { if (!urls.has(clip)) urls.set(clip, URL.createObjectURL(files()[clip])); return urls.get(clip); };
+const newVideo = (clip) => { const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = urlFor(clip); return v; };
 function videoFor(clip) {
   if (videos.has(clip)) return videos.get(clip);
-  const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = URL.createObjectURL(files()[clip]);
-  videos.set(clip, v); return v;
+  const v = newVideo(clip); videos.set(clip, v); return v;
 }
-function resetVideos() { for (const v of videos.values()) { v.pause(); URL.revokeObjectURL(v.src); } videos.clear(); }
+// anteprima: un video per ogni pezzo, quello dopo già posizionato sul suo punto, così il taglio arriva esatto sul beat
+const slots = new Map(); // "reel:pezzo" -> video
+function slotVideo(reel, k) {
+  const key = reel.id + ":" + k; let v = slots.get(key); if (v) return v;
+  const g = reel.segs[k]; v = newVideo(g.clip); v._seg = g; v._ready = false;
+  const go = () => { try { v.currentTime = Math.max(0, g.src); } catch {} };
+  v.addEventListener("seeked", () => { v._ready = true; }, { once: true });
+  v.readyState >= 1 ? go() : v.addEventListener("loadedmetadata", go, { once: true });
+  slots.set(key, v); return v;
+}
+function dropSlots(keep) { for (const [k, v] of slots) if (!keep.has(k)) { v.pause(); v.removeAttribute("src"); v.load(); slots.delete(k); } }
+function resetVideos() { dropSlots(new Set()); for (const v of videos.values()) v.pause(); videos.clear(); for (const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); }
 const seek = (v, t) => new Promise((ok) => { let d = false; const done = () => { if (d) return; d = true; v.removeEventListener("seeked", done); ok(); }; v.addEventListener("seeked", done); if (v.readyState < 1) v.addEventListener("loadedmetadata", () => { v.currentTime = t; }, { once: true }); else v.currentTime = t; setTimeout(done, 2500); });
 
 let io = null;
@@ -415,20 +427,26 @@ async function play(i) {
   P.actx.resume().catch(() => {});
   const first = at(reel, P.t >= reel.dur - 0.1 ? 0 : P.t);
   const startAt = P.t >= reel.dur - 0.1 ? 0 : P.t;
-  const v = videoFor(first.clip); await seek(v, first.src);
+  const v = slotVideo(reel, reel.segs.indexOf(first.seg)); await seek(v, Math.max(0, first.src));
   if (P.i !== i) return;
   const src = P.actx.createBufferSource(); src.buffer = reel.audio || slice(S.audio, reel.a, reel.b, 0.005); src.connect(P.actx.destination);
   P.src = src; P.t0 = P.actx.currentTime + 0.05 - startAt; src.start(P.actx.currentTime + 0.05, startAt); P.playing = true;
   src.onended = () => { if (P.src === src && P.playing) { P.t = 0; play(i); } }; // in loop, come nell'app
+  let shown = null;
   const loop = () => {
     if (!P.playing || P.i !== i) return;
-    P.t = Math.max(0, P.actx.currentTime - P.t0);
-    const p = at(reel, P.t), vv = videoFor(p.clip);
-    for (const [c, x] of videos) if (c !== p.clip && !x.paused) x.pause();
-    if (vv.paused) vv.play().catch(() => {});
-    vv.playbackRate = p.seg.speed;
-    if (Math.abs(vv.currentTime - p.src) > 0.3) vv.currentTime = p.src;
-    drawFrame(pg._ctx, reel, P.t, vv.readyState >= 2 ? vv : null, vv.videoWidth, vv.videoHeight);
+    // l'audio è l'orologio; tolgo la latenza dell'uscita così immagine e suono coincidono
+    P.t = Math.max(0, P.actx.currentTime - P.t0 - (P.actx.outputLatency || 0));
+    const p = at(reel, P.t), k = reel.segs.indexOf(p.seg), vv = slotVideo(reel, k);
+    if (k + 1 < reel.segs.length) slotVideo(reel, k + 1); // il prossimo pezzo si prepara in anticipo
+    dropSlots(new Set([reel.id + ":" + k, reel.id + ":" + (k + 1)]));
+    if (vv.paused) { vv.playbackRate = p.seg.speed; vv.play().catch(() => {}); }
+    // tiene il video agganciato all'audio: piccole correzioni di velocità, salto solo se è molto indietro
+    const drift = vv.currentTime - p.src;
+    if (Math.abs(drift) > 0.25 && !vv.seeking) vv.currentTime = p.src;
+    else vv.playbackRate = p.seg.speed * (1 - Math.max(-0.08, Math.min(0.08, drift * 1.5)));
+    if (vv.readyState >= 2 && !vv.seeking) shown = vv;
+    drawFrame(pg._ctx, reel, P.t, shown, shown?.videoWidth, shown?.videoHeight);
     P.raf = requestAnimationFrame(loop);
   };
   loop();
@@ -440,7 +458,7 @@ function pause(showIcon) {
 function stopPlayer(reset = true) {
   P.playing = false; cancelAnimationFrame(P.raf);
   try { P.src?.stop(); } catch {} P.src = null;
-  for (const v of videos.values()) v.pause();
+  for (const v of videos.values()) v.pause(); dropSlots(new Set());
   if (reset) { P.i = -1; P.t = 0; }
 }
 $("#pager").addEventListener("scroll", () => { if (P.playing) { /* la pagina nuova parte da sola */ } }, { passive: true });

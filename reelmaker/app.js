@@ -3,7 +3,8 @@ import { FN, FN_HEADERS } from "./config.js";
 import { probe, loadAudio, analyse, to16k, fromWhisper, align, estimate, slice } from "./media.js";
 import { makeReels, regenerate, at } from "./director.js";
 import { makeAura } from "./aura.js";
-import { STYLES, W, H, drawFrame, drawSample, loadFonts, wordAt } from "./render.js";
+import { STYLES, W, H, drawFrame, drawSample, loadFonts, wordAt, styleOf, styleName, fontsFor } from "./render.js";
+import { loadFontList, FONTS, preset, COUNT, CATS, EMOJI, ensureFont } from "./textlib.js";
 import { exportReel, support, forget as forgetSinks } from "./export.js";
 import { M, QUANDO, NET_NAME, connect, forget as forgetMarimar, refresh, label, send, setCode } from "./marimar.js";
 
@@ -30,10 +31,11 @@ function ask(text, yes) {
 // ── stato
 const S = { mode: "video", file: null, info: null, part: [0, 0], clips: [], clipInfo: [], song: null, songFromVideo: false, audio: null, an: null, words: [], heard: null, reels: [], blobs: new Map(), poster: null,
   style: localStorage.getItem("rm_stile") ?? "urban", mine: false,
-  opts: { count: 6, maxDur: 15, intensity: 0.7, beatSync: true, reduceFlashes: false, ...JSON.parse(localStorage.getItem("rm_regolazioni") || "{}") } };
+  font: JSON.parse(localStorage.getItem("rm_font") || "null"),
+  opts: { count: 6, maxDur: 15, intensity: 0.7, beatSync: true, reduceFlashes: false, emoji: false, ...JSON.parse(localStorage.getItem("rm_regolazioni") || "{}") } };
 if (S.style === "null") S.style = null;
 const saveOpts = () => localStorage.setItem("rm_regolazioni", JSON.stringify(S.opts));
-const master = () => ({ mode: S.mode, dur: S.audio.duration, an: S.an, words: S.words, clips: S.mode === "video" ? [{ duration: S.info.duration }] : S.clipInfo, partStart: S.part[0], style: S.style, opts: S.opts });
+const master = () => ({ mode: S.mode, dur: S.audio.duration, an: S.an, words: S.words, clips: S.mode === "video" ? [{ duration: S.info.duration }] : S.clipInfo, partStart: S.part[0], style: S.style, font: S.font, opts: S.opts });
 const files = () => (S.mode === "video" ? [S.file] : S.mode === "aura" ? [...AU.clips.map((c) => c.file), AU.A.file] : S.clips);
 const AU = { A: null, clips: [], song: null, songFromVideo: false, loading: 0, hint: false }; // AURA EDITS
 if (LOCAL) window.__rm = S; // solo in prova sul Mac
@@ -77,7 +79,7 @@ $("#gateCode").addEventListener("keydown", (e) => e.key === "Enter" && $("#gateG
 
 async function init() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-  loadFonts();
+  loadFonts(); loadFontList();
   const fromLink = new URLSearchParams(location.hash.slice(1)).get("c");
   if (fromLink) history.replaceState(null, "", location.pathname);
   if (fromLink && fromLink.toUpperCase() !== code) { try { await enter(fromLink); } catch (e) { $("#gateCode").value = fromLink; $("#gateErr").textContent = e.message; return show("gate"); } }
@@ -229,12 +231,16 @@ $("#typingDone").onclick = () => $("#paste").blur();
 const previews = []; let prevRaf = 0, prevT0 = 0;
 function renderStyles() {
   const list = [[null, "Sorprendimi"], ...Object.entries(STYLES).map(([k, s]) => [k, s.name])];
-  $("#styles").innerHTML = list.map(([k, n]) => `<button class="scard ${k === S.style ? "on" : ""}" data-s="${k ?? ""}"><canvas width="224" height="380"></canvas><span>${esc(n)}</span></button>`).join("");
+  if (S.style && !STYLES[S.style]) list.splice(1, 0, [S.style, styleName(S.style)]);
+  $("#styles").innerHTML = list.map(([k, n]) => `<button class="scard ${k === S.style ? "on" : ""}" data-s="${k ?? ""}"><canvas width="224" height="380"></canvas><span>${esc(S.font && k === S.style ? S.font[0] : n)}</span></button>`).join("")
+    + `<button class="scard all" id="openLib"><span class="allbox">2000 STILI<br/>2647 FONT</span><span>Tutti gli stili</span></button>`;
+  $("#openLib").onclick = () => openLib({ style: S.style, font: S.font }, (st, f) => { S.style = st; S.font = f; localStorage.setItem("rm_stile", String(st)); localStorage.setItem("rm_font", JSON.stringify(f)); renderStyles(); startPreviews(); });
   previews.length = 0;
-  document.querySelectorAll("#styles .scard").forEach((b, i) => {
+  document.querySelectorAll("#styles .scard:not(.all)").forEach((b, i) => {
     const c = b.querySelector("canvas").getContext("2d"); c.setTransform(224 / W, 0, 0, 380 / H, 0, 0);
-    previews.push({ c, style: b.dataset.s || null });
-    b.onclick = () => { S.style = b.dataset.s || null; localStorage.setItem("rm_stile", String(S.style)); document.querySelectorAll("#styles .scard").forEach((x) => x.classList.toggle("on", x === b)); };
+    previews.push({ c, style: b.dataset.s || null, font: b.dataset.s && b.dataset.s === S.style ? S.font : null });
+    if (b.dataset.s) fontsFor(b.dataset.s, b.dataset.s === S.style ? S.font : null);
+    b.onclick = () => { if ((b.dataset.s || null) !== S.style) { S.font = null; localStorage.setItem("rm_font", "null"); } S.style = b.dataset.s || null; localStorage.setItem("rm_stile", String(S.style)); document.querySelectorAll("#styles .scard").forEach((x) => x.classList.toggle("on", x === b)); };
   });
 }
 function startPreviews() {
@@ -242,7 +248,7 @@ function startPreviews() {
   const keys = Object.keys(STYLES);
   const loop = () => {
     const e = (performance.now() - prevT0) / 1000, k = Math.floor(e / 2.4), t = e % 2.4;
-    for (const p of previews) drawSample(p.c, p.style || keys[k % keys.length], t, S.poster); // Sorprendimi: gira tra gli stili
+    for (const p of previews) drawSample(p.c, p.style || keys[k % keys.length], t, S.poster, p.font); // Sorprendimi: gira tra gli stili
     prevRaf = requestAnimationFrame(loop);
   };
   document.fonts.ready.then(loop);
@@ -254,7 +260,7 @@ function renderOpts() {
   $("#countLbl").textContent = `Reel da creare: ${o.count}`;
   $("#crea").textContent = `Crea ${o.count} Reel`;
   document.querySelectorAll("#durSeg button").forEach((b) => b.classList.toggle("on", +b.dataset.d === o.maxDur));
-  $("#intensity").value = o.intensity; $("#beatSync").checked = o.beatSync; $("#reduceFlashes").checked = o.reduceFlashes;
+  $("#intensity").value = o.intensity; $("#beatSync").checked = o.beatSync; $("#reduceFlashes").checked = o.reduceFlashes; $("#autoEmoji").checked = !!o.emoji;
 }
 $("#cMinus").onclick = () => { S.opts.count = Math.max(1, S.opts.count - 1); saveOpts(); renderOpts(); };
 $("#cPlus").onclick = () => { S.opts.count = Math.min(12, S.opts.count + 1); saveOpts(); renderOpts(); };
@@ -262,6 +268,7 @@ document.querySelectorAll("#durSeg button").forEach((b) => (b.onclick = () => { 
 $("#intensity").oninput = (e) => { S.opts.intensity = +e.target.value; saveOpts(); };
 $("#beatSync").onchange = (e) => { S.opts.beatSync = e.target.checked; saveOpts(); };
 $("#reduceFlashes").onchange = (e) => { S.opts.reduceFlashes = e.target.checked; saveOpts(); };
+$("#autoEmoji").onchange = (e) => { S.opts.emoji = e.target.checked; saveOpts(); };
 $("#lang").value = localStorage.getItem("rm_lingua") ?? "italian";
 $("#lang").onchange = () => localStorage.setItem("rm_lingua", $("#lang").value);
 
@@ -279,7 +286,7 @@ $("#crea").onclick = async () => {
     }
     S.words = S.mine ? (heardOk && align(text, heardOk, S.audio.duration)) || estimate(text, S.an) : heardOk || [];
     work.on("Creo i Reel"); work.set(0.5);
-    await loadFonts();
+    await loadFonts(); await fontsFor(S.style || "urban", S.font).catch(() => {});
     S.reels = makeReels(master(), S.opts.count); S.blobs.clear();
     count("generati", S.reels.length);
     work.set(1); work.off(); openResults();
@@ -364,7 +371,7 @@ function openResults(focus = 0) {
   document.querySelectorAll(".page").forEach((p) => io.observe(p));
   $("#pager").scrollTop = focus * $("#pager").clientHeight;
 }
-const meta = (r) => `${Math.round(r.dur)} s · ${r.aura != null ? "aura💫" : STYLES[r.style].name}${S.blobs.has(r.id) ? " · salvato" : ""}`;
+const meta = (r) => `${Math.round(r.dur)} s · ${r.aura != null ? "aura💫" : r.font ? r.font[0] : styleName(r.style)}${S.blobs.has(r.id) ? " · salvato" : ""}`;
 function refreshPage(i) {
   const r = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
   pg.querySelector(".t").textContent = r.title || "Reel " + r.n;
@@ -466,11 +473,13 @@ $("#auraGo").onclick = async () => {
 let styleFor = 0;
 function openStyleSheet(i) {
   pause(false); styleFor = i;
-  $("#styleList").innerHTML = Object.entries(STYLES).map(([k, s]) => `<button class="scard ${S.reels[i].style === k ? "on" : ""}" data-s="${k}"><canvas width="224" height="380"></canvas><span>${esc(s.name)}</span></button>`).join("");
-  document.querySelectorAll("#styleList .scard").forEach((b) => {
+  $("#styleList").innerHTML = Object.entries(STYLES).map(([k, s]) => `<button class="scard ${S.reels[i].style === k ? "on" : ""}" data-s="${k}"><canvas width="224" height="380"></canvas><span>${esc(s.name)}</span></button>`).join("")
+    + `<button class="scard all" id="openLib2"><span class="allbox">2000 STILI<br/>2647 FONT</span><span>Tutti gli stili</span></button>`;
+  $("#openLib2").onclick = () => { $("#styleSheet").close(); const r = S.reels[styleFor]; openLib({ style: r.style, font: r.font }, (st, f) => { r.style = st || "urban"; r.font = f; S.blobs.delete(r.id); fontsFor(r.style, r.font).then(() => { refreshPage(styleFor); play(styleFor); }); }); };
+  document.querySelectorAll("#styleList .scard:not(.all)").forEach((b) => {
     const c = b.querySelector("canvas").getContext("2d"); c.setTransform(224 / W, 0, 0, 380 / H, 0, 0); drawSample(c, b.dataset.s, 1.2, S.poster);
     b.onclick = () => {
-      const r = S.reels[styleFor]; r.style = b.dataset.s; S.blobs.delete(r.id);
+      const r = S.reels[styleFor]; r.style = b.dataset.s; r.font = null; S.blobs.delete(r.id);
       document.querySelectorAll("#styleList .scard").forEach((x) => x.classList.toggle("on", x === b));
       refreshPage(styleFor); play(styleFor);
     };
@@ -507,7 +516,7 @@ $("#wordSheet").addEventListener("close", () => { if (wSel) { refreshPage(wSel.i
 // ── Salva
 async function render(reel, onP, signal) {
   if (S.blobs.has(reel.id)) { onP(1); return S.blobs.get(reel.id); }
-  await loadFonts();
+  await loadFonts(); await fontsFor(reel.style, reel.font).catch(() => {});
   const blob = await exportReel(reel, files(), S.audio, onP, signal);
   S.blobs.set(reel.id, blob); return blob;
 }
@@ -615,5 +624,79 @@ async function go() {
     if (e.name !== "AbortError") { pubErr = e.message; $("#pub").showModal(); renderPub(); }
   }
 }
+
+// ── TUTTI GLI STILI (2000) E I FONT (2647)
+const FCATS = [["tutti", "Tutti"], ["d", "Display"], ["s", "Sans"], ["r", "Serif"], ["h", "Scritto a mano"], ["m", "Mono"]];
+const L = { tab: "stili", cat: "tutti", q: "", pick: null, done: null, shown: 0, list: [], io: null };
+async function openLib(cur, done) {
+  pause(false); stopPreviews();
+  L.pick = { ...cur }; L.done = done; L.q = ""; $("#libSearch").value = ""; L.cat = "tutti";
+  $("#lib").showModal(); $("#libBody").innerHTML = `<p class="sub" style="padding:20px">Carico i font…</p>`;
+  await loadFontList(); libTab(L.tab);
+}
+function libTab(t) {
+  L.tab = t; L.cat = "tutti";
+  document.querySelectorAll("#libTabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+  $("#libTitle").innerHTML = t === "stili" ? `TUTTI GLI <span class="o">STILI</span>` : `TUTTI I <span class="o">FONT</span>`;
+  $("#libSearch").placeholder = t === "stili" ? "Cerca uno stile (es. neon, box, Bebas…)" : "Cerca un font (es. Bebas, Graffiti, Marker…)";
+  libRender();
+}
+document.querySelectorAll("#libTabs button").forEach((b) => (b.onclick = () => libTab(b.dataset.t)));
+$("#libSearch").oninput = (e) => { L.q = e.target.value.trim().toLowerCase(); libRender(); };
+$("#libClose").onclick = () => { $("#lib").close(); };
+$("#libDone").onclick = () => { $("#lib").close(); L.done?.(L.pick.style, L.pick.font); };
+$("#lib").addEventListener("close", () => { if (current === "setup") startPreviews(); });
+function libRender() {
+  const cats = L.tab === "stili" ? CATS : FCATS;
+  $("#libCats").innerHTML = cats.map(([k, n]) => `<button data-c="${k}" class="${L.cat === k ? "on" : ""}">${n}</button>`).join("");
+  $("#libCats").querySelectorAll("button").forEach((b) => (b.onclick = () => { L.cat = b.dataset.c; libRender(); }));
+  if (L.tab === "stili") {
+    const all = []; for (let i = 0; i < COUNT; i++) { const st = preset(i); if (!st) continue;
+      if (L.cat !== "tutti" && !st.cats.includes(L.cat)) continue;
+      if (L.q && !(st.name + " " + st.sub + " " + st.cats.join(" ") + " " + st.n).toLowerCase().includes(L.q)) continue; all.push(st); }
+    L.list = all;
+  } else {
+    L.list = FONTS.filter((f) => (L.cat === "tutti" || f[1] === L.cat) && (!L.q || f[0].toLowerCase().includes(L.q)));
+  }
+  L.shown = 0; L.io?.disconnect();
+  $("#libBody").innerHTML = `<p class="foot" style="margin:0 6px 10px">${L.list.length} ${L.tab === "stili" ? "stili" : "font"}${L.tab === "font" ? " · il font va sullo stile che hai scelto" : ""}</p><div class="${L.tab === "stili" ? "sgrid" : "flist"}" id="libList"></div><button class="more" id="libMore" hidden>Mostra altri</button>`;
+  // ogni anteprima si disegna (e il suo font si scarica) solo quando entra nello schermo
+  L.io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { L.io.unobserve(e.target); e.target._draw?.(); } }, { root: $("#libBody"), rootMargin: "300px" });
+  $("#libMore").onclick = libMore; libMore();
+  const more = new IntersectionObserver((es) => { if (es[0].isIntersecting && L.shown < L.list.length) libMore(); }, { root: $("#libBody"), rootMargin: "600px" });
+  more.observe($("#libMore"));
+}
+function libMore() {
+  const box = $("#libList"), next = L.list.slice(L.shown, L.shown + 60); L.shown += next.length;
+  $("#libMore").hidden = L.shown >= L.list.length;
+  for (const it of next) {
+    const b = document.createElement("button");
+    if (L.tab === "stili") {
+      b.className = "scard" + (L.pick.style === it.id ? " on" : "");
+      b.innerHTML = `<canvas width="180" height="320"></canvas><span>${esc(it.name)}</span><small>${esc(it.sub)} · n° ${it.n}</small>`;
+      const c = b.querySelector("canvas").getContext("2d"); c.setTransform(180 / W, 0, 0, 320 / H, 0, 0);
+      const draw = () => drawSample(c, it.id, 1.6, S.poster, null, "Stile");
+      b._draw = () => { draw(); ensureFont(it.font, it.weight).then(draw); };
+      b.onclick = () => { L.pick = { style: it.id, font: null }; box.querySelectorAll(".scard").forEach((x) => x.classList.toggle("on", x === b)); toast(`${it.name} · ${it.sub}`, 1500); };
+    } else {
+      const on = L.pick.font && L.pick.font[0] === it[0] && L.pick.font[2] === it[2];
+      b.className = on ? "on" : "";
+      b.innerHTML = `<span class="fn" style="font-family:'${it[0].replace(/'/g, "")}',system-ui;font-weight:${it[2]}">${esc(it[0])}</span><small>${it[2] >= 700 ? (it[2] >= 900 ? "Black" : "Bold") : ""}</small>`;
+      b._draw = () => ensureFont(it[0], it[2]);
+      b.onclick = () => { L.pick = { style: L.pick.style || "pulito", font: it }; box.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); toast(`Font: ${it[0]}`, 1500); };
+    }
+    box.append(b); L.io.observe(b);
+  }
+}
+
+// ── EMOJI nel pannello parola
+let emoTab = 0;
+function renderEmoji() {
+  $("#emoTabs").innerHTML = EMOJI.map(([n], k) => `<button data-k="${k}" class="${k === emoTab ? "on" : ""}">${n}</button>`).join("");
+  $("#emoTabs").querySelectorAll("button").forEach((b) => (b.onclick = () => { emoTab = +b.dataset.k; renderEmoji(); }));
+  $("#emoGrid").innerHTML = EMOJI[emoTab][1].map((e) => `<button>${e}</button>`).join("");
+  $("#emoGrid").querySelectorAll("button").forEach((b) => (b.onclick = () => { const v = ($("#wText").value.trim() + " " + b.textContent).trim(); $("#wText").value = v; edit((w) => (w.w = v)); }));
+}
+renderEmoji();
 
 init();

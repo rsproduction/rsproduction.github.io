@@ -1,6 +1,7 @@
 // REEL MAKER web — il "regista": sceglie i pezzi migliori, i tagli sui beat e le parole di ogni Reel.
 import { energyAt, markKeys } from "./media.js";
-import { STYLES } from "./render.js";
+import { STYLES, styleOf } from "./render.js";
+import { autoEmoji } from "./textlib.js";
 
 const rng = (seed) => { let s = (seed * 2654435761) >>> 0 || 1; return () => ((s = (s ^ (s << 13)) >>> 0, s = (s ^ (s >>> 17)) >>> 0, s = (s ^ (s << 5)) >>> 0) / 4294967296); };
 let uid = 0;
@@ -18,7 +19,7 @@ export function makeReels(m, count = 6, seed = Date.now() % 100000) {
 export function regenerate(m, reel, seed = Date.now() % 100000) {
   const r = rng(seed); let a = reel.a, b = reel.b;
   if (m.dur > (b - a) + 4 && r() < 0.6) { const w = windows(m, 1, seed, [reel])[0]; if (w) ({ a, b } = w); }
-  return plan({ ...m, style: reel.style }, a, b, seed, reel.n);
+  return plan({ ...m, style: reel.style, font: reel.font }, a, b, seed, reel.n);
 }
 
 // durata dei Reel dalle Regolazioni: fino a 15 s, 15-30 s, 30-60 s
@@ -52,7 +53,7 @@ const snap = (beats, t) => { let b = null; for (const x of beats) if (Math.abs(x
 
 export function plan(m, a, b, seed, n) {
   const r = rng(seed), dur = b - a, o = m.opts || {};
-  const style = m.style || Object.keys(STYLES)[Math.floor(r() * Object.keys(STYLES).length)], st = STYLES[style]; // nessuno stile = Sorprendimi
+  const style = m.style || Object.keys(STYLES)[Math.floor(r() * Object.keys(STYLES).length)], st = styleOf(style); // nessuno stile = Sorprendimi
   if (o.beatSync === false) { m = { ...m, an: { ...m.an, beats: Array.from({ length: Math.ceil(m.dur / 0.6) }, (_, i) => i * 0.6), strong: [] } }; }
   // tagli: sui beat, più fitti quando la musica spinge
   const beats = m.an.beats.filter((t) => t > a + 0.2 && t < b - 0.2).map((t) => t - a);
@@ -82,7 +83,8 @@ export function plan(m, a, b, seed, n) {
   }
   const words = markKeys(m.words.map((x, gi) => ({ ...x, gi })).filter((x) => x.e > a && x.s < b).map((x) => ({ ...x, s: Math.max(0, x.s - a), e: Math.min(dur, x.e - a) })), st.keyRate, seed);
   const title = words.slice(0, 6).map((w) => w.w).join(" ");
-  return { id: `r${Date.now().toString(36)}${(uid++).toString(36)}`, n, a, b, dur, style, seed, segs, words, title, intensity: o.intensity ?? 0.7, calm: !!o.reduceFlashes };
+  const shown = o.emoji ? autoEmoji(words, seed) : words;
+  return { font: m.font || null, id: `r${Date.now().toString(36)}${(uid++).toString(36)}`, n, a, b, dur, style, seed, segs, words: shown, title, intensity: o.intensity ?? 0.7, calm: !!o.reduceFlashes };
 }
 
 /** Che pezzo di sorgente serve al tempo t del Reel. */

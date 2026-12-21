@@ -1,5 +1,6 @@
 // REEL MAKER web — disegna un fotogramma del Reel (1080x1920): immagine, colore, effetti sul beat, parole animate.
 import { at } from "./director.js";
+import { preset, withFont, ensureFont } from "./textlib.js";
 
 export const W = 1080, H = 1920;
 const ORANGE = "#ff6a13";
@@ -10,6 +11,16 @@ export const STYLES = {
   underground: { name: "Underground", font: "Dela Gothic One", weight: 400, stretch: 1.0, size: 104, keySize: 1.5, y: 0.55, keyRate: 0.25, upper: true, color: "#ffffff", keyFont: "Rubik Wet Paint", keyColor: "#d7ff3e", keyGlow: "#9dff00", anim: "glitch", sample: "GLITCH" },
   pulito: { name: "Pulito", font: "Anton", weight: 400, stretch: 1.0, size: 120, keySize: 1.3, y: 0.62, keyRate: 0.25, upper: true, color: "#ffffff", keyColor: ORANGE, anim: "pop", sample: "PULITO" },
 };
+/** Lo stile di un Reel: uno dei 3 dell'app, oppure uno dei 2000 (t0…t1999), con l'eventuale font scelto a mano. */
+export function styleOf(id, font) {
+  const base = STYLES[id] || (typeof id === "string" && id[0] === "t" && preset(+id.slice(1))) || STYLES.urban;
+  return withFont(base, font);
+}
+export const styleName = (id) => (STYLES[id] || (typeof id === "string" && id[0] === "t" && preset(+id.slice(1))) || STYLES.urban).name;
+/** Carica i font che servono a uno stile (i 2000 usano i font Google a richiesta). */
+export async function fontsFor(id, font) {
+  const st = styleOf(id, font); if (st.gfont) await ensureFont(st.font, st.weight);
+}
 export const FONT_CSS = "https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block";
 export async function loadFonts() {
   await Promise.all(["900 100px Archivo", "100px Anton", "100px 'Dela Gothic One'", "100px 'Rubik Wet Paint'"].map((f) => document.fonts.load(f).catch(() => {})));
@@ -30,7 +41,7 @@ function drawCover(ctx, img, iw, ih, zoom, dx, dy, alpha = 1, ox = 0) {
  * beatPulse: quanto è vicino l'ultimo taglio/beat (0..1), calcolato qui.
  */
 export function drawFrame(ctx, reel, t, img, iw, ih) {
-  const { seg } = at(reel, t), st = STYLES[reel.style] || STYLES.urban, since = t - seg.t0;
+  const { seg } = at(reel, t), st = styleOf(reel.style, reel.font), since = t - seg.t0;
   ctx.save();
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
   if (img && iw) {
@@ -149,6 +160,8 @@ function drawWords(ctx, reel, t, st) {
     put(plain(color), 1, 1, shake);
     // fetta spostata durante l'entrata
     if (p < 1) { ctx.save(); const sy = cy - size * 0.1 + (hash(i + 3) - 0.5) * size * 0.5; ctx.beginPath(); ctx.rect(0, sy, W, size * 0.18); ctx.clip(); put(plain(color), 1, 1, j * 2.2); ctx.restore(); }
+  } else if (st.anim && st.anim !== "pop") {
+    drawMore(ctx, st, text, w, i, age, out, key, size, tw, cx, cy, t, put);
   } else {
     // pop: entra un po' più grande e si assesta, parola chiave arancione
     const p = age / 0.16, s = p < 1 ? 0.7 + 0.42 * ease(p) : 1.12 - 0.12 * ease((age - 0.16) / 0.12);
@@ -161,19 +174,55 @@ function drawWords(ctx, reel, t, st) {
   ctx.globalAlpha = 1;
 }
 
+/** Le animazioni in più dei 2000 stili. */
+function drawMore(ctx, st, text, w, i, age, out, key, size, tw, cx, cy, t, put) {
+  const col = w.color || (key ? st.keyColor : st.color), A = st.anim;
+  const body = (fill = true) => () => {
+    ctx.lineJoin = "round";
+    if (st.stroke || A === "outline") { ctx.lineWidth = A === "outline" ? Math.max(5, st.stroke) : st.stroke * 2; ctx.strokeStyle = A === "outline" ? col : "rgba(0,0,0,0.9)"; if (A === "outline") { ctx.shadowColor = st.keyGlow; ctx.shadowBlur = key ? 30 : 0; } ctx.strokeText(text, 0, 0); ctx.shadowBlur = 0; }
+    if (fill && A !== "outline") { ctx.fillStyle = col; ctx.shadowColor = key ? st.keyGlow : "rgba(0,0,0,0.6)"; ctx.shadowBlur = key ? 34 : 20; ctx.fillText(text, 0, 0); }
+    if (A === "outline" && key) { ctx.fillStyle = col; ctx.globalAlpha *= 0.25; ctx.fillText(text, 0, 0); }
+  };
+  ctx.globalAlpha = out;
+  if (A === "bounce") { const p = age / 0.32, y = p < 1 ? -Math.abs(Math.cos(p * Math.PI * 1.5)) * 90 * (1 - p) : 0; put(body(), 1, 1, 0, y); }
+  else if (A === "slide") { const p = ease(age / 0.18); ctx.globalAlpha = out * p; put(body(), 1, 1, 0, (1 - p) * 120); }
+  else if (A === "zoom") { const p = ease(age / 0.2), s = 2.2 - 1.2 * p; ctx.globalAlpha = out * p; put(body(), s, s); }
+  else if (A === "type") {
+    // macchina da scrivere: la parola si scopre lettera per lettera, con il cursore
+    const chars = [...text], n = Math.min(chars.length, Math.floor(age / 0.04) + 1), cur = ctx.measureText(chars.slice(0, n).join("")).width * st.stretch;
+    const x0 = cx - tw / 2;
+    ctx.save(); ctx.beginPath(); ctx.rect(x0 - 40, cy - size, cur + 40, size * 2); ctx.clip(); put(body()); ctx.restore();
+    if (n < chars.length || Math.floor(t * 3) % 2) { ctx.fillStyle = col; ctx.fillRect(x0 + cur + 6, cy - size * 0.42, Math.max(4, size * 0.06), size * 0.84); }
+  }
+  else if (A === "box") {
+    const p = ease(age / 0.14), pad = size * 0.28, bw = (tw + pad * 2) * p, bh = size * 1.25;
+    ctx.fillStyle = key && st.box !== st.keyColor ? st.keyColor : st.box; ctx.beginPath();
+    (ctx.roundRect ? ctx.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, 14) : ctx.rect(cx - bw / 2, cy - bh / 2, bw, bh)); ctx.fill();
+    if (p > 0.6) { ctx.globalAlpha = out * Math.min(1, (p - 0.6) / 0.3); put(() => { ctx.fillStyle = w.color || (["#ffffff", "#ffd400", "#2ef3ff", "#00e676"].includes(st.box) ? "#000000" : "#ffffff"); ctx.fillText(text, 0, 0); }); }
+  }
+  else if (A === "wave") {
+    const chars = [...text], full = ctx.measureText(text).width; let x = -full / 2;
+    put(() => { ctx.textAlign = "left"; for (let k = 0; k < chars.length; k++) { const c = chars[k], cw = ctx.measureText(c).width, a = Math.max(0, Math.min(1, (age - k * 0.03) / 0.12));
+      ctx.save(); ctx.globalAlpha = out * a; ctx.translate(x, Math.sin(t * 7 + k * 0.7) * 10 + (1 - a) * 40); ctx.lineJoin = "round";
+      if (st.stroke) { ctx.lineWidth = st.stroke * 2; ctx.strokeStyle = "rgba(0,0,0,0.9)"; ctx.strokeText(c, 0, 0); }
+      ctx.fillStyle = col; ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 16; ctx.fillText(c, 0, 0); ctx.restore(); x += cw; } });
+  }
+  else put(body());
+}
+
 /** La parola mostrata al tempo t, se il tocco (x,y in 0..1) cade sulla sua fascia. */
 export function wordAt(reel, t, y) {
   const c = current(reel, t); if (!c) return null;
-  const st = STYLES[reel.style] || STYLES.urban, cy = st.y + (c.w.dy || 0);
+  const st = styleOf(reel.style, reel.font), cy = st.y + (c.w.dy || 0);
   return Math.abs(y - cy) < 0.09 ? c.i : null;
 }
 
 /** Fotogramma di prova per le schede degli stili. */
 /** Anteprima viva dello stile sul fotogramma del tuo video: "Il tuo stile", in loop di 2,4 s (come nell'app). */
-export function drawSample(ctx, style, t, poster) {
-  const st = STYLES[style];
+export function drawSample(ctx, style, t, poster, font, word) {
+  const st = styleOf(style, font);
   const fake = { style, intensity: 0.7, segs: [{ t0: 0, t1: 99, zoom: 1.04 + 0.02 * t, dx: 0, dy: 0, fx: "none", src: 0, speed: 1, clip: 0 }],
-    words: [{ w: "Il", s: 0.1, e: 0.4 }, { w: "tuo", s: 0.5, e: 0.8 }, { w: "stile", s: 0.9, e: 2.2, key: true }] };
+    words: word ? [{ w: word, s: 0.05, e: 2.3, key: true }] : [{ w: "Il", s: 0.1, e: 0.4 }, { w: "tuo", s: 0.5, e: 0.8 }, { w: "stile", s: 0.9, e: 2.2, key: true }] };
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
   if (poster) { const s = Math.max(W / poster.width, H / poster.height) * fake.segs[0].zoom; ctx.drawImage(poster, (W - poster.width * s) / 2, (H - poster.height * s) / 2, poster.width * s, poster.height * s); }
   else { const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#1b1420"); g.addColorStop(1, "#05050a"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }

@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block" />
-  <link rel="stylesheet" href="app.css?v=4" />
+  <link rel="stylesheet" href="app.css?v=5" />
   <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
 </head>
 <body>
@@ -108,6 +108,7 @@
           <label class="sl">Energia degli effetti<input type="range" id="intensity" min="0" max="1" step="0.05" value="0.7" /></label>
           <label class="tog">Tagli a tempo di musica<input type="checkbox" id="beatSync" checked /><i></i></label>
           <label class="tog">Riduci i lampeggi<input type="checkbox" id="reduceFlashes" /><i></i></label>
+          <label class="tog">Emoji automatiche 🔥<input type="checkbox" id="autoEmoji" /><i></i></label>
           <label class="tog">Lingua del testo
             <select id="lang"><option value="italian">Italiano</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option><option value="">Automatica</option></select></label>
         </div>
@@ -170,6 +171,18 @@
     <div class="sheet-foot"><p class="missing" id="montaWhy" hidden></p><button class="big" id="monta">Monta</button></div>
   </dialog>
 
+  <!-- TUTTI GLI STILI (2000) E I FONT (2647) -->
+  <dialog class="sheet full" id="lib">
+    <div class="sheet-bar row-between"><button class="tbtn" id="libClose">Chiudi</button><button class="tbtn o" id="libDone">Fine</button></div>
+    <div class="libhead">
+      <p class="wide t26" id="libTitle">TUTTI GLI <span class="o">STILI</span></p>
+      <div class="seg" id="libTabs"><button data-t="stili" class="on">2000 stili</button><button data-t="font">2647 font</button></div>
+      <input class="field" id="libSearch" type="search" placeholder="Cerca (es. neon, graffiti, bold…)" autocomplete="off" />
+      <div class="chips" id="libCats"></div>
+    </div>
+    <div class="libbody" id="libBody"></div>
+  </dialog>
+
   <!-- AURA EDITS -->
   <dialog class="sheet full" id="aura">
     <div class="sheet-bar"><button class="tbtn" id="auraClose">Chiudi</button></div>
@@ -205,6 +218,7 @@
       <label class="sl row"><span class="aa small">A</span><input type="range" id="wScale" min="0.4" max="2.5" step="0.05" value="1" /><span class="aa">A</span></label>
       <label class="sl row"><span class="ud">↕</span><input type="range" id="wDy" min="-0.4" max="0.35" step="0.01" value="0" /></label>
       <label class="tog">Parola in evidenza (neon)<input type="checkbox" id="wKey" /><i></i></label>
+      <div class="emo"><div class="chips" id="emoTabs"></div><div class="emogrid" id="emoGrid"></div></div>
     </div>
   </dialog>
 
@@ -239,6 +253,6 @@
   </div>
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>

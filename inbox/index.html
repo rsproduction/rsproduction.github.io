@@ -204,6 +204,39 @@
     </div>
   </section>
 
+  <!-- REEL MAKER: amici e numeri -->
+  <section class="screen" id="reel" hidden>
+    <header class="top">
+      <div>
+        <h1>Reel Maker</h1>
+        <p class="muted" id="rCount">Chi usa rsproduction.it/reelmaker</p>
+      </div>
+      <button class="icon-btn icon-btn--accent" id="rAdd" aria-label="Aggiungi amico">＋</button>
+    </header>
+    <nav class="tabs" id="rTabs"></nav>
+    <div class="rtot" id="rTot"></div>
+    <ul class="cards" id="rCards"></ul>
+    <p class="empty muted" id="rEmpty" hidden>Nessun amico ancora.<br />Tocca ＋, scrivi il nome e mandagli il link.</p>
+  </section>
+
+  <section class="screen" id="reelDetail" hidden>
+    <header class="top top--detail">
+      <button class="icon-btn" id="rBack" aria-label="Indietro">‹</button>
+      <span class="muted" id="rSeen"></span>
+      <button class="icon-btn icon-btn--danger" id="rDel" aria-label="Elimina">🗑</button>
+    </header>
+    <div class="detail">
+      <p class="tag">Reel Maker</p>
+      <h2 id="rName"></h2>
+      <div class="rtot" id="rDTot"></div>
+      <div class="actions" id="rActions"></div>
+      <h3>Accesso</h3>
+      <div class="status" id="rActive"></div>
+      <h3>Ultime attività</h3>
+      <ul class="rev" id="rEvents"></ul>
+    </div>
+  </section>
+
   <!-- BARRA IN BASSO -->
   <!-- PREVENTIVI -->
   <section class="screen" id="quotes" hidden>
@@ -319,6 +352,7 @@
     <button data-go="works">🎬<span>Lavori</span></button>
     <button data-go="team">🙋<span>Team</span><i class="bb-badge" id="teamBadge" hidden></i></button>
     <button data-go="stats">📈<span>Visite</span></button>
+    <button data-go="reel">🎞<span>Reel</span></button>
   </nav>
 
   <!-- MENU -->
@@ -331,6 +365,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="inbox.js?v=15"></script>
+  <script type="module" src="inbox.js?v=16"></script>
 </body>
 </html>

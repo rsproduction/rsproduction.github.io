@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <!-- pagina privata: non va su Google e non è collegata dal sito -->
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="referrer" content="no-referrer" />
+  <title>REEL MAKER</title>
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="REEL MAKER" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" href="icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block" />
+  <link rel="stylesheet" href="app.css?v=1" />
+  <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
+</head>
+<body>
+  <!-- CODICE D'ACCESSO -->
+  <section class="screen" id="gate" hidden>
+    <div class="pad center">
+      <h1 class="logo">REEL<br /><span>MAKER</span></h1>
+      <p class="muted">App privata. Inserisci il codice che ti ha dato Riccardo.</p>
+      <input id="gateCode" class="field" placeholder="Codice" autocapitalize="characters" autocomplete="off" spellcheck="false" />
+      <button class="big" id="gateGo">Entra</button>
+      <p class="err" id="gateErr"></p>
+    </div>
+  </section>
+
+  <!-- HOME -->
+  <section class="screen" id="home" hidden>
+    <header class="top">
+      <h1 class="logo small">REEL <span>MAKER</span></h1>
+      <button class="icon" id="homeMarimar" aria-label="Marimar">📅</button>
+    </header>
+    <div class="pad">
+      <p class="muted" id="hello"></p>
+      <label class="card choice" for="pickVideo">
+        <b class="wide">VIDEO + TESTO</b>
+        <span>Un video dal telefono: scegli la parte, il testo si sincronizza parola per parola.</span>
+      </label>
+      <input type="file" id="pickVideo" accept="video/*" hidden />
+      <button class="card choice" id="goMontaggi">
+        <b class="wide">MONTAGGI</b>
+        <span>Una o più clip + una canzone: tagli a tempo di musica.</span>
+      </button>
+      <div class="card hint" id="installHint" hidden></div>
+      <p class="muted tiny" id="support"></p>
+    </div>
+  </section>
+
+  <!-- SCEGLI LA PARTE -->
+  <section class="screen" id="trim" hidden>
+    <header class="top"><button class="icon" data-back="home">‹</button><h2 class="wide">SCEGLI LA PARTE</h2><span></span></header>
+    <div class="pad">
+      <video id="trimVideo" playsinline muted preload="auto"></video>
+      <div class="range">
+        <label>Inizio <b id="trimA">0:00</b><input type="range" id="trimStart" min="0" max="1" step="0.01" value="0" /></label>
+        <label>Fine <b id="trimB">0:00</b><input type="range" id="trimEnd" min="0" max="1" step="0.01" value="1" /></label>
+        <p class="muted tiny" id="trimLen"></p>
+      </div>
+      <button class="big" id="trimUse">Usa questa parte</button>
+      <button class="ghost" id="trimAll">Usa tutto il video</button>
+    </div>
+  </section>
+
+  <!-- MONTAGGI -->
+  <section class="screen" id="montaggi" hidden>
+    <header class="top"><button class="icon" data-back="home">‹</button><h2 class="wide">MONTAGGI</h2><span></span></header>
+    <div class="pad">
+      <label class="card choice" for="pickClips"><b>Clip</b><span id="clipsLbl">Scegli una o più clip dal rullino</span></label>
+      <input type="file" id="pickClips" accept="video/*" multiple hidden />
+      <label class="card choice" for="pickSong"><b>Canzone</b><span id="songLbl">Da File (mp3, m4a, wav) o l'audio di un video</span></label>
+      <input type="file" id="pickSong" accept="audio/*,video/*,.mp3,.m4a,.wav,.aac" hidden />
+      <button class="big" id="monta">Monta</button>
+      <p class="muted tiny" id="montaWhy"></p>
+    </div>
+  </section>
+
+  <!-- TESTO -->
+  <section class="screen" id="testo" hidden>
+    <header class="top"><button class="icon" id="testoBack">‹</button><h2 class="wide">TESTO</h2><span></span></header>
+    <div class="pad">
+      <div class="seg" id="testoMode">
+        <button data-m="trascrivi" class="on">Trascrivi</button><button data-m="incolla">Incolla</button><button data-m="niente">Senza testo</button>
+      </div>
+      <div id="tTrascrivi">
+        <p class="muted">Il telefono ascolta e scrive il testo da solo, parola per parola. La prima volta scarica il modello (circa 100 MB, poi resta).</p>
+        <label class="row">Lingua
+          <select id="lang" class="field small"><option value="italian">Italiano</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option><option value="">Automatica</option></select>
+        </label>
+      </div>
+      <div id="tIncolla" hidden>
+        <textarea id="paste" class="field" rows="9" placeholder="Incolla qui il testo (una riga per frase)"></textarea>
+        <label class="check"><input type="checkbox" id="pasteSync" checked /> Sincronizza con la voce (più preciso, trascrive anche)</label>
+      </div>
+      <div id="tNiente" hidden><p class="muted">Reel senza scritte: solo tagli ed effetti a tempo.</p></div>
+      <button class="big" id="testoGo">Avanti</button>
+    </div>
+  </section>
+
+  <!-- STILE -->
+  <section class="screen" id="stile" hidden>
+    <header class="top"><button class="icon" data-back="testo">‹</button><h2 class="wide">STILE</h2><span></span></header>
+    <div class="pad">
+      <div class="styles" id="styles"></div>
+      <button class="big" id="genera">Genera 6 Reel</button>
+    </div>
+  </section>
+
+  <!-- RISULTATI -->
+  <section class="screen" id="risultati" hidden>
+    <header class="top"><button class="icon" id="resHome">⌂</button><h2 class="wide">I TUOI REEL</h2><button class="icon" id="resText" aria-label="Testo">Aa</button></header>
+    <div class="pad">
+      <div class="grid" id="grid"></div>
+      <button class="big" id="pubblica">Pubblica</button>
+      <div class="two"><button class="ghost" id="salvaTutti">Salva tutti</button><button class="ghost" id="cambiaStile">Cambia stile</button></div>
+      <button class="ghost" id="altri">Altri 6 Reel</button>
+    </div>
+  </section>
+
+  <!-- PLAYER -->
+  <dialog id="player">
+    <div class="pl">
+      <canvas id="plCanvas" width="540" height="960"></canvas>
+      <div class="pl-bar">
+        <button class="icon" id="plClose">✕</button>
+        <button class="icon" id="plPlay">▶</button>
+        <button class="icon" id="plRegen" aria-label="Rigenera">↻</button>
+        <button class="pill" id="plSave">Salva</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- PAROLE -->
+  <dialog id="words" class="sheet">
+    <header class="top"><h2 class="wide">PAROLE</h2><button class="icon" id="wordsClose">✕</button></header>
+    <p class="muted tiny">Tocca una parola per correggerla. I tempi restano gli stessi.</p>
+    <div class="chips" id="chips"></div>
+  </dialog>
+
+  <!-- PUBBLICA -->
+  <dialog id="pub" class="sheet">
+    <header class="top"><h2 class="wide">PUBBLICA</h2><button class="icon" id="pubClose">✕</button></header>
+    <div id="pubBody"></div>
+  </dialog>
+
+  <!-- PRONTO DA SALVARE -->
+  <dialog id="ready" class="sheet small">
+    <h2 class="wide" id="readyTitle">PRONTO</h2>
+    <p class="muted" id="readyText"></p>
+    <button class="big" id="readyShare">Salva / Condividi</button>
+    <button class="ghost" id="readyClose">Chiudi</button>
+  </dialog>
+
+  <!-- LAVORO IN CORSO -->
+  <div class="busy" id="busy" hidden>
+    <div class="busy-box">
+      <p class="wide" id="busyTitle">UN ATTIMO</p>
+      <div class="bar"><i id="busyBar"></i></div>
+      <p class="muted" id="busyText"></p>
+      <p class="muted tiny">Tieni l'app aperta e lo schermo acceso.</p>
+      <button class="ghost" id="busyStop" hidden>Annulla</button>
+    </div>
+  </div>
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="app.js?v=1"></script>
+</body>
+</html>

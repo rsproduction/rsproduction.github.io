@@ -1,0 +1,87 @@
+// Supabase Edge Function "reelmaker" — porta di REEL MAKER web (rsproduction.it/reelmaker).
+//  POST /reelmaker/entra     {code}                  → {name}   controlla il codice dell'amico
+//  POST /reelmaker/conta     {code, kind, n, detail} → {ok}     conta Reel generati / salvati / pubblicati
+//  *    /reelmaker/marimar/… (header x-reel-code, x-marimar-token) → inoltra a https://marimar.dazehub.app/api/v1/…
+// Serve perché l'API di Marimar non manda gli header CORS e il browser non la può chiamare da solo.
+// Il token Marimar dell'amico passa e basta: non viene salvato né scritto nei log.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const ORIGINS = ["https://rsproduction.it", "https://www.rsproduction.it", "http://localhost:3200"];
+const MARIMAR = "https://marimar.dazehub.app/api/v1/";
+// Solo le strade di Marimar che servono all'app
+const ALLOWED = [/^brands$/, /^brands\/\d+\/media$/, /^brands\/\d+\/posts$/, /^brands\/\d+\/best-times$/];
+const KINDS = ["generati", "salvati", "pubblicati"];
+
+function cors(req: Request) {
+  const o = req.headers.get("origin") || "";
+  return {
+    "Access-Control-Allow-Origin": ORIGINS.includes(o) ? o : ORIGINS[0],
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-reel-code, x-marimar-token, idempotency-key",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}
+const json = (req: Request, body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors(req), "Content-Type": "application/json" } });
+
+async function friend(code: unknown) {
+  if (typeof code !== "string" || code.length < 6 || code.length > 40) return null;
+  const { data } = await sb.from("reel_friends").select("code, name, active").eq("code", code).maybeSingle();
+  return data && data.active ? data : null;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^.*?\/reelmaker\/?/, "");
+
+  try {
+    if (path === "entra" && req.method === "POST") {
+      const { code } = await req.json().catch(() => ({}));
+      const f = await friend(code);
+      if (!f) return json(req, { error: "Codice non valido o disattivato." }, 401);
+      await sb.from("reel_friends").update({ last_seen: new Date().toISOString() }).eq("code", f.code);
+      return json(req, { name: f.name });
+    }
+
+    if (path === "conta" && req.method === "POST") {
+      const { code, kind, n, detail } = await req.json().catch(() => ({}));
+      const f = await friend(code);
+      if (!f) return json(req, { error: "Codice non valido." }, 401);
+      if (!KINDS.includes(kind)) return json(req, { error: "kind" }, 400);
+      const num = Math.max(1, Math.min(500, Math.round(Number(n) || 1)));
+      // solo pochi campi brevi: modo (video/montaggio), quando (bozze/programma/…), profili, reti
+      const s = (v: unknown, k: number) => (typeof v === "string" ? v.slice(0, k) : undefined);
+      const d = { modo: s(detail?.modo, 20), quando: s(detail?.quando, 20), stile: s(detail?.stile, 30),
+        profili: Array.isArray(detail?.profili) ? detail.profili.slice(0, 10).map((p: unknown) => s(p, 60)) : undefined,
+        reti: Array.isArray(detail?.reti) ? detail.reti.slice(0, 6).map((p: unknown) => s(p, 20)) : undefined };
+      await sb.from("reel_events").insert({ code: f.code, kind, n: num, detail: d });
+      await sb.from("reel_friends").update({ last_seen: new Date().toISOString() }).eq("code", f.code);
+      return json(req, { ok: true });
+    }
+
+    if (path.startsWith("marimar/")) {
+      const sub = path.slice("marimar/".length);
+      if (!ALLOWED.some((r) => r.test(sub))) return json(req, { error: { code: "not_allowed", message: "Strada non permessa." } }, 404);
+      if (!(await friend(req.headers.get("x-reel-code")))) return json(req, { error: { code: "reel_code", message: "Codice REEL MAKER non valido." } }, 401);
+      const token = req.headers.get("x-marimar-token") || "";
+      if (!token.startsWith("mrm_")) return json(req, { error: { code: "no_token", message: "Manca il token di Marimar." } }, 401);
+      const headers: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: "application/json" };
+      for (const h of ["content-type", "idempotency-key"]) { const v = req.headers.get(h); if (v) headers[h] = v; }
+      let body: ArrayBuffer | undefined;
+      if (req.method === "POST") {
+        body = await req.arrayBuffer();
+        if (body.byteLength > 200 * 1024 * 1024) return json(req, { error: { code: "too_large", message: "Video troppo pesante." } }, 413);
+      }
+      const r = await fetch(MARIMAR + sub + url.search, { method: req.method, headers, body });
+      return new Response(r.body, { status: r.status, headers: { ...cors(req), "Content-Type": r.headers.get("content-type") || "application/json" } });
+    }
+
+    return json(req, { error: "Strada sconosciuta." }, 404);
+  } catch (e) {
+    console.error("reelmaker", (e as Error).message);
+    return json(req, { error: { code: "proxy", message: "La porta di REEL MAKER non riesce a raggiungere Marimar. Riprova." } }, 502);
+  }
+});

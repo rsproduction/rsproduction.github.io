@@ -5,7 +5,7 @@ const $ = (s) => document.querySelector(s);
 const show = (id) => {
   document.querySelectorAll(".screen").forEach((s) => (s.hidden = s.id !== id));
   const bar = document.getElementById("bottombar");
-  bar.hidden = !["list", "quotes", "works", "stats", "team"].includes(id);
+  bar.hidden = !["list", "quotes", "works", "stats", "team", "reel"].includes(id);
   bar.querySelectorAll("button").forEach((b) => b.classList.toggle("is-on", b.dataset.go === id));
 };
 const toast = (t) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); };
@@ -322,7 +322,7 @@ $("#addWorkBtn").addEventListener("click", () => openWorkForm());
 $("#wlist").addEventListener("click", (e) => { const b = e.target.closest(".witem"); if (b) openWorkForm(works.find((w) => w.id === b.dataset.id)); });
 $("#bottombar").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
-  ({ quotes: openQuotes, works: openWorks, stats: openStats, team: openTeam })[b.dataset.go]?.() ?? openList();
+  ({ quotes: openQuotes, works: openWorks, stats: openStats, team: openTeam, reel: openReel })[b.dataset.go]?.() ?? openList();
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -916,3 +916,102 @@ $("#dQuotes").addEventListener("click", (e) => {
 });
 
 init();
+
+// ─────────────────────────────────────────────────────────────
+//  REEL MAKER: amici con codice e quanti Reel creano / pubblicano
+//  (rsproduction.it/reelmaker — tabelle in supabase/reelmaker.sql)
+// ─────────────────────────────────────────────────────────────
+let friends = [], rEvents = [], rPeriod = "tutto", rCur = null, rChan = null;
+const R_PERIODS = [["7", "7 giorni"], ["30", "30 giorni"], ["tutto", "Sempre"]];
+const R_KINDS = [["generati", "creati"], ["salvati", "salvati"], ["pubblicati", "pubblicati"]];
+const R_URL = "https://rsproduction.it/reelmaker/";
+const newCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = crypto.getRandomValues(new Uint8Array(8)); return [...b].map((x) => A[x % A.length]).join(""); };
+const demoFriends = () => [
+  { code: "KIANE123", name: "Kiane", active: true, created_at: new Date(Date.now() - 20 * DAY).toISOString(), last_seen: new Date(Date.now() - 3 * 36e5).toISOString() },
+  { code: "UGO45678", name: "Ugo", active: true, created_at: new Date(Date.now() - 12 * DAY).toISOString(), last_seen: new Date(Date.now() - DAY).toISOString() },
+  { code: "RICC9999", name: "Riccardo", active: true, created_at: new Date(Date.now() - 30 * DAY).toISOString(), last_seen: new Date().toISOString() },
+];
+const demoREvents = () => [["KIANE123", "generati", 12], ["KIANE123", "pubblicati", 10], ["UGO45678", "generati", 100], ["UGO45678", "salvati", 30], ["RICC9999", "generati", 40], ["RICC9999", "pubblicati", 10]]
+  .map(([code, kind, n], i) => ({ id: i, code, kind, n, at: new Date(Date.now() - i * 5 * 36e5).toISOString(), detail: kind === "pubblicati" ? { quando: "bozze", profili: ["RSPRODUCTION"] } : { modo: "video", stile: "urban" } }));
+
+async function loadReel() {
+  if (DEMO) { if (!friends.length) { friends = demoFriends(); rEvents = demoREvents(); } return; }
+  const [f, e] = await Promise.all([
+    sb.from("reel_friends").select("*").order("created_at"),
+    sb.from("reel_events").select("id, code, kind, n, detail, at").order("at", { ascending: false }).limit(5000),
+  ]);
+  if (f.error || e.error) { toast("REEL MAKER: esegui prima supabase/reelmaker.sql"); return; }
+  friends = f.data || []; rEvents = e.data || [];
+  if (!rChan) rChan = sb.channel("reel-events").on("postgres_changes", { event: "INSERT", schema: "public", table: "reel_events" }, (p) => {
+    rEvents.unshift(p.new); const sc = document.querySelector(".screen:not([hidden])")?.id;
+    if (sc === "reel") renderReel(); else if (sc === "reelDetail" && rCur?.code === p.new.code) openFriend(rCur.code);
+  }).subscribe();
+}
+function sums(code) {
+  const from = rPeriod === "tutto" ? 0 : Date.now() - Number(rPeriod) * DAY, s = { generati: 0, salvati: 0, pubblicati: 0 };
+  for (const e of rEvents) if ((!code || e.code === code) && new Date(e.at) >= from && s[e.kind] != null) s[e.kind] += e.n;
+  return s;
+}
+const totHtml = (s) => R_KINDS.map(([k, l]) => `<div><b>${s[k]}</b><span>Reel ${l}</span></div>`).join("");
+function renderReel() {
+  $("#rTabs").innerHTML = R_PERIODS.map(([k, l]) => `<button class="${k === rPeriod ? "is-on" : ""}" data-p="${k}">${l}</button>`).join("");
+  $("#rTot").innerHTML = totHtml(sums());
+  const rows = friends.map((f) => ({ f, s: sums(f.code) })).sort((a, b) => b.s.generati + b.s.pubblicati * 3 - (a.s.generati + a.s.pubblicati * 3));
+  $("#rCount").textContent = `${friends.filter((f) => f.active).length} amici con accesso`;
+  $("#rCards").innerHTML = rows.map(({ f, s }) => `
+    <li><button class="card ${f.active ? "" : "is-off"}" data-code="${esc(f.code)}">
+      <div class="card__row"><span class="card__who">${esc(f.name)}</span><span class="pill">${f.active ? (f.last_seen ? when(f.last_seen) : "mai entrato") : "disattivato"}</span></div>
+      <div class="rnums"><span><b>${s.generati}</b> creati</span><span><b>${s.salvati}</b> salvati</span><span class="pub"><b>${s.pubblicati}</b> pubblicati</span></div>
+    </button></li>`).join("");
+  $("#rEmpty").hidden = friends.length > 0;
+}
+async function openReel() { show("reel"); window.scrollTo(0, 0); await loadReel(); renderReel(); }
+$("#rTabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; rPeriod = b.dataset.p; renderReel(); });
+$("#rCards").addEventListener("click", (e) => { const c = e.target.closest(".card"); if (c) openFriend(c.dataset.code); });
+$("#rBack").addEventListener("click", openReel);
+
+$("#rAdd").addEventListener("click", async () => {
+  const name = (prompt("Nome dell'amico (lo vedi solo tu)") || "").trim().slice(0, 60); if (!name) return;
+  const row = { code: newCode(), name, active: true };
+  if (!DEMO) { const { error } = await sb.from("reel_friends").insert(row); if (error) return toast("Non salvato: esegui supabase/reelmaker.sql"); }
+  friends.push({ ...row, created_at: new Date().toISOString(), last_seen: null });
+  openFriend(row.code);
+});
+
+function openFriend(code) {
+  const f = friends.find((x) => x.code === code); if (!f) return openReel();
+  rCur = f; show("reelDetail"); window.scrollTo(0, 0);
+  $("#rName").textContent = f.name;
+  $("#rSeen").textContent = f.last_seen ? "Ultimo accesso " + when(f.last_seen) : "Non ancora entrato";
+  const all = rPeriod; rPeriod = "tutto"; $("#rDTot").innerHTML = totHtml(sums(f.code)); rPeriod = all;
+  const link = `${R_URL}#c=${f.code}`, msg = encodeURIComponent(`Ciao ${f.name}! Ecco REEL MAKER, l'app per fare i Reel: ${link}\nAprila con Safari e poi Condividi → «Aggiungi alla schermata Home». Il codice è già dentro il link (codice: ${f.code}).`);
+  $("#rActions").innerHTML = [
+    `<a class="is-main" href="https://wa.me/?text=${msg}"><span>💬</span>Manda link</a>`,
+    `<a href="#" data-copy="${esc(link)}"><span>🔗</span>Copia link</a>`,
+    `<a href="#" data-copy="${esc(f.code)}"><span>🔑</span>${esc(f.code)}</a>`,
+  ].join("");
+  $("#rActive").innerHTML = `<button data-a="1" class="${f.active ? "is-on" : ""}">Può entrare</button><button data-a="0" class="${!f.active ? "is-on" : ""}">Bloccato</button>`;
+  const ev = rEvents.filter((e) => e.code === f.code).slice(0, 60);
+  const what = (e) => {
+    const d = e.detail || {}, n = e.n === 1 ? "1 Reel" : `${e.n} Reel`;
+    if (e.kind === "pubblicati") return `📤 ${n} su Marimar${d.quando ? " · " + ({ bozze: "bozze", programma: "programmati", migliori: "orari migliori", subito: "subito" }[d.quando] || d.quando) : ""}${d.profili?.length ? " · " + d.profili.join(", ") : ""}`;
+    if (e.kind === "salvati") return `💾 ${n} salvati sul telefono`;
+    return `✨ ${n} creati${d.modo === "montaggio" ? " (montaggio)" : ""}`;
+  };
+  $("#rEvents").innerHTML = ev.length ? ev.map((e) => `<li>${esc(what(e))}<span>${when(e.at)}</span></li>`).join("") : `<li class="muted">Ancora niente.</li>`;
+}
+$("#rActions").addEventListener("click", async (e) => {
+  const a = e.target.closest("[data-copy]"); if (!a) return; e.preventDefault();
+  try { await navigator.clipboard.writeText(a.dataset.copy); toast("Copiato"); } catch { prompt("Copia:", a.dataset.copy); }
+});
+$("#rActive").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b || !rCur) return;
+  const active = b.dataset.a === "1"; if (active === rCur.active) return;
+  if (!DEMO) { const { error } = await sb.from("reel_friends").update({ active }).eq("code", rCur.code); if (error) return toast("Non salvato, riprova"); }
+  rCur.active = active; toast(active ? `${rCur.name} può di nuovo entrare` : `${rCur.name} è bloccato`); openFriend(rCur.code);
+});
+$("#rDel").addEventListener("click", async () => {
+  if (!rCur || !confirm(`Eliminare ${rCur.name} e tutti i suoi numeri? Non potrà più entrare.`)) return;
+  if (!DEMO) { const { error } = await sb.from("reel_friends").delete().eq("code", rCur.code); if (error) return toast("Non eliminato"); }
+  friends = friends.filter((f) => f !== rCur); rEvents = rEvents.filter((e) => e.code !== rCur.code); rCur = null; openReel();
+});

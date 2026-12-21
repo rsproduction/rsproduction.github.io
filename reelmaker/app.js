@@ -289,6 +289,9 @@ let worker = null;
 async function heard() {
   if (S.heard) return S.heard;
   work.on("Ascolto", S.mode === "montaggio" ? "Scrivo le parole della canzone." : "Scrivo le parole del video.");
+  // se l'ultima trascrizione ha chiuso la pagina (memoria finita), stavolta uso il modello leggero
+  const phone = IOS || /Android|Mobi/.test(navigator.userAgent), small = phone && !!localStorage.getItem("rm_asr_crash");
+  localStorage.setItem("rm_asr_crash", "1");
   const audio = await to16k(S.audio);
   const webgpu = !!(navigator.gpu && (await navigator.gpu.requestAdapter().catch(() => null)));
   worker ||= new Worker(new URL("./asr-worker.js", import.meta.url), { type: "module" });
@@ -307,8 +310,8 @@ async function heard() {
       } else if (data.type === "done") { clearInterval(timer); resolve(data.chunks); }
       else if (data.type === "error") { clearInterval(timer); worker.terminate(); worker = null; reject(new Error("Il telefono non riesce a trascrivere.")); }
     };
-    worker.postMessage({ audio, language: $("#lang").value || null, webgpu }, [audio.buffer]);
-  });
+    worker.postMessage({ audio, language: $("#lang").value || null, webgpu, phone, small }, [audio.buffer]);
+  }).finally(() => localStorage.removeItem("rm_asr_crash"));
   work.off();
   S.heard = fromWhisper(out);
   return S.heard;

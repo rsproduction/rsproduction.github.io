@@ -3,13 +3,17 @@
 import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
 
 env.allowLocalModels = false;
-const MODEL = "onnx-community/whisper-base_timestamped";
+// Sul telefono: modello compresso (q8, ~77 MB) e un solo thread, altrimenti Safari su iPhone finisce la memoria e chiude la pagina.
+// Se il telefono si è già chiuso una volta, "small" usa il modello più leggero (tiny, ~41 MB).
+let MODEL = "onnx-community/whisper-base_timestamped";
 let asr = null, device = null;
 
-async function load(want) {
+async function load(want, phone, small) {
+  if (small) MODEL = "onnx-community/whisper-tiny_timestamped";
+  if (phone) { env.backends.onnx.wasm.numThreads = 1; want = "wasm"; }
   const opts = (d) => ({
     device: d,
-    dtype: d === "webgpu" ? { encoder_model: "fp32", decoder_model_merged: "q4" } : { encoder_model: "q8", decoder_model_merged: "q8" },
+    dtype: d === "webgpu" ? { encoder_model: "fp32", decoder_model_merged: "q4" } : { encoder_model: "q8", decoder_model_merged: "q8" }, // q8 = file *_quantized
     progress_callback: (p) => { if (p.status === "progress" && p.total) postMessage({ type: "load", file: p.file, loaded: p.loaded, total: p.total }); },
   });
   if (want === "webgpu") {
@@ -21,7 +25,7 @@ async function load(want) {
 
 self.onmessage = async ({ data }) => {
   try {
-    if (!asr) await load(data.webgpu ? "webgpu" : "wasm");
+    if (!asr) await load(data.webgpu ? "webgpu" : "wasm", data.phone, data.small);
     postMessage({ type: "ready", device });
     const out = await asr(data.audio, {
       return_timestamps: "word", chunk_length_s: 30, stride_length_s: 5, task: "transcribe",

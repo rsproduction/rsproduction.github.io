@@ -44,7 +44,7 @@ const INVENTATE = /grazie a tutti( per (aver|la))?|grazie per (aver|la)|sottotit
 const norma = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 const pezzi = (t: string) => t.split(/\s+/).filter((w) => norma(w));
 
-async function whisper(audio: ArrayBuffer, key: string, model: string, lang: string, prompt: string) {
+async function whisper(audio: ArrayBuffer, key: string, model: string, lang: string, prompt: string, aspetta: boolean) {
   for (let k = 0; ; k++) {
     const f = new FormData();
     f.append("file", new Blob([audio], { type: "audio/wav" }), "audio.wav");
@@ -56,8 +56,8 @@ async function whisper(audio: ArrayBuffer, key: string, model: string, lang: str
     if (r.ok) return await r.json();
     const why = (await r.text()).slice(0, 300); console.error("groq", model, r.status, why);
     const wait = +(r.headers.get("retry-after") || 0);
-    if (r.status === 429 && k === 0 && wait > 0 && wait <= 12) { await new Promise((ok) => setTimeout(ok, wait * 1000 + 200)); continue; }
-    return { error: r.status === 429 ? "busy" : "groq" };
+    if (aspetta && r.status === 429 && k === 0 && wait > 0 && wait <= 12) { await new Promise((ok) => setTimeout(ok, wait * 1000 + 200)); continue; }
+    return { error: r.status === 429 ? "busy" : "groq", tra: wait };
   }
 }
 /** Quanto è sicuro Whisper di quello che ha scritto: media pesata sulla durata (0 = certo, sotto -0,6 = tira a indovinare). */
@@ -81,13 +81,6 @@ function pulisci(out: { words?: { word: string; start: number; end: number }[]; 
 }
 type Parola = { w: string; s: number; e: number; d?: boolean; alt?: string[] };
 type Tratto = { i0: number; i1: number; ws: Parola[] };
-/** Quanto si somigliano due pezzi di testo, 0..1 (lettere in comune, in ordine). */
-function simile(a: string, b: string) {
-  a = norma(a); b = norma(b); if (!a || !b) return 0;
-  let p = new Uint16Array(b.length + 1);
-  for (let i = 1; i <= a.length; i++) { const q = new Uint16Array(b.length + 1); for (let j = 1; j <= b.length; j++) q[j] = a[i - 1] === b[j - 1] ? p[j - 1] + 1 : Math.max(p[j], q[j - 1]); p = q; }
-  return (2 * p[b.length]) / (a.length + b.length);
-}
 /** Dove il secondo ascolto dice altro rispetto al primo: tratti [i0, i1) del primo con le parole del secondo. */
 function scarti(A: Parola[], B: Parola[]): Tratto[] {
   const n = A.length, m = B.length, L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
@@ -100,41 +93,24 @@ function scarti(A: Parola[], B: Parola[]): Tratto[] {
   i = n; j = m; chiudi(); return out;
 }
 const unisci = (ws: Parola[]) => ws.map((w) => w.w).join(" ");
-/** Tre ascolti: se gli altri due sentono la stessa cosa e il primo no, vince la maggioranza. Dove non sono d'accordo la parola è dubbia. */
-function vota(A: Parola[], altri: Parola[][]) {
-  const S = altri.map((B) => scarti(A, B)), via = new Map<number, Tratto>(), cambi: string[][] = [];
-  if (S.length === 2) for (const x of S[0]) {
-    if (x.i1 <= x.i0 || !x.ws.length || x.ws.length > (x.i1 - x.i0) * 2 + 1) continue;
-    const y = S[1].find((y) => y.i0 === x.i0 && y.i1 === x.i1 && norma(unisci(y.ws)) === norma(unisci(x.ws)));
-    if (y && simile(unisci(A.slice(x.i0, x.i1)), unisci(x.ws)) >= 0.35) via.set(x.i0, x);
-  }
-  const out: Parola[] = [];
-  for (let i = 0; i < A.length; i++) {
-    const v = via.get(i);
-    if (v) { const b = A[v.i1 - 1].e, a = A[i].s, d = (b - a) / v.ws.length, orig = unisci(A.slice(i, v.i1)); v.ws.forEach((w, k) => out.push({ w: w.w, s: v.ws.length === v.i1 - i ? A[i + k].s : a + d * k, e: v.ws.length === v.i1 - i ? A[i + k].e : a + d * (k + 1) })); cambi.push([orig, unisci(v.ws)]); i = v.i1 - 1; continue; }
-    // dubbia: gli altri ascolti qui sentono altro (o niente)
-    const alt = [...new Set(S.map((t) => t.find((x) => x.i0 <= i && i < x.i1)).filter((x): x is Tratto => !!x && x.ws.length > 0 && x.i1 - x.i0 <= 4 && x.ws.length <= 5)
-      .map((x) => (x.ws.length === x.i1 - x.i0 ? x.ws[i - x.i0].w : x.i1 - x.i0 === 1 ? unisci(x.ws) : "")).filter((t) => t && norma(t) !== norma(A[i].w)))];
-    const contro = S.filter((t) => t.some((x) => x.i0 <= i && i < x.i1)).length;
-    out.push({ ...A[i], ...(S.length && contro === S.length ? { d: true, ...(alt.length ? { alt } : {}) } : {}) });
-  }
-  return { words: out, cambi };
+/** Segna le parole che il secondo ascolto sente diverse: sono quasi sempre quelle sbagliate. Non cambia niente da solo:
+ *  provati un correttore con un modello di testo e il voto fra tre ascolti, entrambi peggioravano parole giuste. */
+function dubbi(A: Parola[], B: Parola[]): Parola[] {
+  const S = scarti(A, B).filter((x) => x.i1 > x.i0);
+  return A.map((w, i) => {
+    const x = S.find((x) => x.i0 <= i && i < x.i1); if (!x) return w;
+    const n = x.i1 - x.i0, t = x.ws.length === n ? x.ws[i - x.i0].w : n === 1 && x.ws.length <= 4 ? unisci(x.ws) : "";
+    return norma(t) === norma(w.w) ? w : { ...w, d: true, ...(t ? { alt: [t] } : {}) };
+  });
 }
-async function ascolta(audio: ArrayBuffer, key: string, lang: string, hint: string, prova: boolean) {
+async function ascolta(audio: ArrayBuffer, key: string, lang: string, hint: string) {
   const nap = /napoletan/i.test(hint), nomi = hint.replace(/^.*?Nomi e parole:\s*/s, "").replace(/Rap in napoletano\.?\s*/i, "").replace(/\.$/, "").trim();
-  const it = lang === "it" || !lang, coda = nomi ? ` ${nomi}.` : "";
-  const uno = async (model: string, stile: string) => { const o = await whisper(audio, key, model, lang, (stile + coda).trim()); return o.error ? { error: o.error as string } : pulisci(o); };
-  // un correttore con un modello di testo è stato provato e tolto: cambiava parole giuste in parole inventate.
-  // Il primo ascolto è il modello grande; gli altri due usano il turbo (limite separato) e se mancano si va avanti lo stesso.
-  const [A, ...B] = await Promise.all([
-    uno("whisper-large-v3", !it ? "" : nap ? STILE.nap : STILE.it),
-    uno("whisper-large-v3-turbo", !it ? "" : nap ? STILE.nap : STILE.it).catch(() => ({ error: "groq" })),
-    uno("whisper-large-v3-turbo", !it ? "" : nap ? STILE.it : STILE.nap).catch(() => ({ error: "groq" })),
-  ]);
-  if ("error" in A) return A;
-  const ok = B.filter((b): b is ReturnType<typeof pulisci> => !("error" in b) && b.words.length > 0);
-  const { words, cambi } = vota(A.words, ok.map((b) => b.words));
-  return { ...A, words, ...(prova ? { cambi, ascolti: [A, ...B].map((x) => ("error" in x ? x : { sicuro: x.sicuro, testo: unisci(x.words) })) } : {}) };
+  const prompt = ((lang === "it" || !lang ? (nap ? STILE.nap : STILE.it) : "") + (nomi ? ` ${nomi}.` : "")).trim();
+  // il testo è quello del modello grande; il turbo (limite separato) serve solo a segnare i dubbi, e se manca si va avanti
+  const [a, b] = await Promise.all([whisper(audio, key, "whisper-large-v3", lang, prompt, true), whisper(audio, key, "whisper-large-v3-turbo", lang, prompt, false).catch(() => ({ error: "groq" }))]);
+  if (a.error) return { error: a.error as string, tra: (a.tra as number) || null };
+  const A = pulisci(a), B = b.error ? null : pulisci(b);
+  return { ...A, words: B?.words.length ? dubbi(A.words, B.words) : A.words, controllato: !!B?.words.length };
 }
 
 async function friend(code: unknown) {
@@ -184,8 +160,8 @@ Deno.serve(async (req) => {
       if (audio.byteLength < 1000) return json(req, { error: "Audio vuoto." }, 400);
       if (audio.byteLength > 24 * 1024 * 1024) return json(req, { error: "too_large" }, 413);
       const lang = (req.headers.get("x-lang") || "").slice(0, 5), hint = decodeURIComponent(req.headers.get("x-prompt") || "").slice(0, 800);
-      const out = await ascolta(audio, key, lang, hint, url.searchParams.has("prova"));
-      return "error" in out ? json(req, { error: out.error }, 502) : json(req, out);
+      const out = await ascolta(audio, key, lang, hint);
+      return "error" in out ? json(req, out, 502) : json(req, out);
     }
 
     if (path.startsWith("marimar/")) {

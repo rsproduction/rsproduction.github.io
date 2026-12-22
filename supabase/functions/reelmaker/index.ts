@@ -108,7 +108,8 @@ async function ascolta(audio: ArrayBuffer, key: string, lang: string, hint: stri
   const prompt = ((lang === "it" || !lang ? (nap ? STILE.nap : STILE.it) : "") + (nomi ? ` ${nomi}.` : "")).trim();
   // il testo è quello del modello grande; il turbo (limite separato) serve solo a segnare i dubbi, e se manca si va avanti
   const [a, b] = await Promise.all([whisper(audio, key, "whisper-large-v3", lang, prompt, true), whisper(audio, key, "whisper-large-v3-turbo", lang, prompt, false).catch(() => ({ error: "groq" }))]);
-  if (a.error) return { error: a.error as string, tra: (a.tra as number) || null };
+  // modello grande al limite: meglio il testo del turbo (senza dubbi segnati) che nessun testo
+  if (a.error) return b.error ? { error: a.error as string, tra: (a.tra as number) || null } : { ...pulisci(b), controllato: false };
   const A = pulisci(a), B = b.error ? null : pulisci(b);
   return { ...A, words: B?.words.length ? dubbi(A.words, B.words) : A.words, controllato: !!B?.words.length };
 }

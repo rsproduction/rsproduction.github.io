@@ -293,20 +293,20 @@ $("#crea").onclick = async () => {
       if (e.name === "AbortError") return startPreviews();
       if (!S.mine) { if (!(await ask(e.message + " Creo i Reel senza testo?", "Crea senza testo"))) return startPreviews(); }
     }
-    // dopo la trascrizione ti faccio vedere il testo: lo correggi (il rap sul beat lo sbaglia spesso), poi lo aggancio a tempo
+    S.words = S.mine ? (heardOk && align(text, heardOk, S.audio.duration)) || estimate(text, S.an) : heardOk || [];
+    // il testo sentito resta scritto in «Lo incollo io»: se ci sono parole sbagliate le correggi lì (o toccando la parola nel Reel) e ricrei
+    let fixHint = false;
     if (!S.mine && heardOk?.length) {
       let out = "", last = 0, n = 0;
       for (const w of heardOk) { if (out && (w.s - last > 0.7 || n >= 7)) { out += "\n"; n = 0; } else if (out) out += " "; out += w.w; last = w.e; n++; }
-      $("#paste").value = out; setMine(true); startPreviews();
-      $("#paste").scrollIntoView({ block: "center", behavior: "smooth" });
-      return toast($("#lang").value === "neapolitan" ? "Ecco il testo: il napoletano lo sento come italiano, scrivi le parole in dialetto come le dici tu, poi tocca «Crea»." : "Ecco il testo che ho sentito: correggi le parole sbagliate, poi tocca «Crea».", 7000);
+      $("#paste").value = out; setMine(true); fixHint = true;
     }
-    S.words = S.mine ? (heardOk && align(text, heardOk, S.audio.duration)) || estimate(text, S.an) : heardOk || [];
     work.on("Creo i Reel"); work.set(0.5);
     await loadFonts(); await fontsFor(S.style || "urban", S.font).catch(() => {});
     S.reels = makeReels(master(), S.opts.count); S.blobs.clear();
     count("generati", S.reels.length);
     work.set(1); work.off(); openResults();
+    if (fixHint) toast("Parole sbagliate? Toccale nel Reel, oppure torna indietro: il testo è in «Lo incollo io».", 6000);
   } catch (e) { work.off(); fail(e, "Qualcosa non va."); startPreviews(); }
 };
 

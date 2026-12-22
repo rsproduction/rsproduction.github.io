@@ -40,7 +40,7 @@ const STILE = {
   it: "Testo di una canzone rap italiana, con slang di strada. Fra', sto in giro con i miei, non mi fido di nessuno, conto i soldi e penso a mia madre. Devi stare attento a chi ti sembra tuo fratello.",
 };
 // frasi che Whisper si inventa quando c'è solo musica
-const INVENTATE = /grazie a tutti( per (aver|la))?|grazie per (aver|la)|sottotitoli|iscriviti|amara\.org|qtss|thanks for watching|al prossimo (video|episodio)|^\W*(musica|applausi)\W*$/i;
+const INVENTATE = /grazie a tutti( per (aver|la))?|grazie per (aver|la)|sottotitoli|iscriviti|amara\.org|qtss|thanks for watching|al prossimo (video|episodio)|^\W*(musica|applausi|grazie)\W*$/i;
 const norma = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 const pezzi = (t: string) => t.split(/\s+/).filter((w) => norma(w));
 
@@ -69,20 +69,22 @@ function sicuro(segs: Seg[]) {
 function pulisci(out: { words?: { word: string; start: number; end: number }[]; segments?: Seg[]; language?: string }) {
   const segs = out.segments || [];
   const falso = (g: Seg) => !pezzi(g.text).length || (INVENTATE.test(g.text) && pezzi(g.text).length <= 12) || ((g.no_speech_prob ?? 0) > 0.6 && (g.avg_logprob ?? 0) < -0.7) || (g.compression_ratio ?? 1) > 2.6;
-  const buoni = segs.filter((g) => !falso(g)), cattivi = segs.filter(falso);
-  const words = (out.words || []).map((w) => ({ w: String(w.word).trim(), s: w.start, e: w.end }))
-    .filter((w) => norma(w.w) && !cattivi.some((g) => (w.s + w.e) / 2 >= g.start && (w.s + w.e) / 2 < g.end && !buoni.some((b) => (w.s + w.e) / 2 >= b.start && (w.s + w.e) / 2 < b.end)));
-  return { words, segs: buoni.map((g) => g.start), language: out.language || null, sicuro: sicuro(buoni), testo: buoni.reduce((n, g) => n + pezzi(g.text).length, 0), tolti: cattivi.map((g) => g.text) };
+  const buoni = segs.filter((g) => !falso(g));
+  // ogni parola va alla frase più vicina: se quella frase è inventata, sparisce anche la parola
+  const lontano = (g: Seg, m: number) => (m < g.start ? g.start - m : m > g.end ? m - g.end : 0);
+  const words = (out.words || []).map((w) => ({ w: String(w.word).trim(), s: w.start, e: w.end })).filter((w) => {
+    if (!norma(w.w) || !buoni.length) return false;
+    const m = (w.s + w.e) / 2; let best = segs[0]; for (const g of segs) if (lontano(g, m) < lontano(best, m) || (lontano(g, m) === lontano(best, m) && buoni.includes(g))) best = g;
+    return buoni.includes(best);
+  });
+  return { words, segs: buoni.map((g) => g.start), language: out.language || null, sicuro: sicuro(buoni) };
 }
-async function ascolta(audio: ArrayBuffer, key: string, lang: string, hint: string, prova: boolean) {
+async function ascolta(audio: ArrayBuffer, key: string, lang: string, hint: string) {
   const nap = /napoletan/i.test(hint), nomi = hint.replace(/^.*?Nomi e parole:\s*/s, "").replace(/Rap in napoletano\.?\s*/i, "").replace(/\.$/, "").trim();
-  const it = lang === "it" || !lang, coda = nomi ? ` ${nomi}.` : "";
-  const uno = async (stile: string) => { const o = await whisper(audio, key, "whisper-large-v3", lang, stile + coda); return o.error ? { error: o.error as string } : pulisci(o); };
-  const A = await uno(!it ? "" : nap ? STILE.nap : STILE.it);
-  if ("error" in A) return A;
-  if (!prova) return A;
-  const B = await uno(nap ? STILE.it : STILE.nap);
-  return { ...A, altro: B };
+  const stile = lang === "it" || !lang ? (nap ? STILE.nap : STILE.it) : "";
+  // un correttore con un modello di testo è stato provato e tolto: cambiava parole giuste in parole inventate
+  const o = await whisper(audio, key, "whisper-large-v3", lang, (stile + (nomi ? ` ${nomi}.` : "")).trim());
+  return o.error ? { error: o.error as string } : pulisci(o);
 }
 
 async function friend(code: unknown) {
@@ -132,27 +134,8 @@ Deno.serve(async (req) => {
       if (audio.byteLength < 1000) return json(req, { error: "Audio vuoto." }, 400);
       if (audio.byteLength > 24 * 1024 * 1024) return json(req, { error: "too_large" }, 413);
       const lang = (req.headers.get("x-lang") || "").slice(0, 5), hint = decodeURIComponent(req.headers.get("x-prompt") || "").slice(0, 800);
-      if (url.searchParams.get("v") === "2") {
-        const out = await ascolta(audio, key, lang, hint, true);
-        return "error" in out ? json(req, { error: out.error }, 502) : json(req, out);
-      }
-      const f = new FormData();
-      f.append("file", new Blob([audio], { type: "audio/wav" }), "audio.wav");
-      f.append("model", "whisper-large-v3");
-      f.append("response_format", "verbose_json");
-      f.append("timestamp_granularities[]", "word");
-      f.append("timestamp_granularities[]", "segment");
-      f.append("temperature", "0");
-      if (/^[a-z]{2}$/.test(lang)) f.append("language", lang);
-      // nomi e parole già corretti (es. Kiane Machiavelli): Whisper li scrive giusti
-      const prompt = hint;
-      if (prompt) f.append("prompt", prompt);
-      const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: f });
-      if (!r.ok) { console.error("groq", r.status, (await r.text()).slice(0, 300)); return json(req, { error: r.status === 429 ? "busy" : "groq" }, 502); }
-      const out = await r.json();
-      const words = (out.words || []).map((w: { word: string; start: number; end: number }) => ({ w: String(w.word).trim(), s: w.start, e: w.end })).filter((w: { w: string }) => w.w);
-      const segs = (out.segments || []).map((g: { start: number }) => g.start);
-      return json(req, { words, segs, language: out.language || null });
+      const out = await ascolta(audio, key, lang, hint);
+      return "error" in out ? json(req, { error: out.error }, 502) : json(req, out);
     }
 
     if (path.startsWith("marimar/")) {

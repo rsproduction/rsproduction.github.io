@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block" />
-  <link rel="stylesheet" href="app.css?v=10" />
+  <link rel="stylesheet" href="app.css?v=11" />
   <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
 </head>
 <body>
@@ -222,6 +222,18 @@
     </div>
   </dialog>
 
+  <!-- TESTO DEL REEL: tutto, una frase o una parola -->
+  <dialog class="sheet full" id="textSheet">
+    <div class="sheet-bar"><button class="tbtn" id="tClose">Chiudi</button><span class="navtitle">Il testo</span><button class="tbtn o" id="tSave">Salva</button></div>
+    <div class="sheet-body">
+      <div class="seg" id="tTabs"><button data-t="all" class="on">Tutto</button><button data-t="line">Una frase</button><button data-t="word">Una parola</button></div>
+      <div id="tAll"><p class="hint">Riscrivi tutto il testo del Reel, una frase per riga. Lo rimetto a tempo parola per parola.</p><textarea id="tText" class="editor" rows="12"></textarea></div>
+      <div id="tLine" hidden><p class="hint">Tocca la frase sbagliata e riscrivila.</p><div class="tlist" id="tLines"></div></div>
+      <div id="tWord" hidden><p class="hint">Tocca la parola da cambiare.</p><div class="twords" id="tWords"></div></div>
+      <p class="hint small">Le correzioni le ricordo: la prossima volta le scrivo giuste da solo.</p>
+    </div>
+  </dialog>
+
   <!-- PUBBLICA -->
   <dialog class="sheet full" id="pub">
     <div class="sheet-bar"><span class="navtitle">Pubblica</span><button class="tbtn o" id="pubClose">Chiudi</button></div>
@@ -253,6 +265,6 @@
   </div>
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="app.js?v=10"></script>
+  <script type="module" src="app.js?v=11"></script>
 </body>
 </html>

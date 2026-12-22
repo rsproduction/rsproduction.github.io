@@ -229,3 +229,17 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .emogrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; max-height: 190px; overflow-y: auto; }
 .emogrid button { font-size: 28px; padding: 4px 0; border-radius: 10px; }
 .emogrid button:active { background: #2c2c2e; }
+
+/* testo del Reel */
+.seg { display: flex; gap: 6px; background: #1c1c1e; padding: 4px; border-radius: 12px; margin: 6px 0 14px; }
+.seg button { flex: 1; height: 38px; border-radius: 9px; color: #aaa; font-weight: 600; }
+.seg button.on { background: #3a3a3c; color: #fff; }
+#textSheet .hint { color: #8e8e93; font-size: 14px; margin: 0 0 10px; }
+#textSheet .hint.small { font-size: 12px; margin-top: 14px; }
+#tText { width: 100%; min-height: 260px; }
+.tlist { display: flex; flex-direction: column; gap: 8px; }
+.tline { display: flex; align-items: center; gap: 10px; background: #1c1c1e; border-radius: 12px; padding: 4px 12px; }
+.tline span { color: #ff6a13; font-size: 12px; font-variant-numeric: tabular-nums; width: 34px; }
+.tline input { flex: 1; background: none; border: 0; color: #fff; font-size: 16px; height: 44px; outline: none; min-width: 0; }
+.twords { display: flex; flex-wrap: wrap; gap: 8px; }
+.twords button { background: #1c1c1e; color: #fff; border-radius: 10px; padding: 10px 12px; font-size: 16px; }

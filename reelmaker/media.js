@@ -172,6 +172,7 @@ export function fromWhisper(chunks) {
 /** Testo incollato agganciato alle parole sentite: il testo resta quello dell'utente, i tempi arrivano dall'audio. */
 export function align(text, heard, duration) {
   const P = tokens(text); if (!P.length) return heard;
+  const LS = new Set(); { let k = 0; for (const line of text.replace(/\[[^\]]*\]/g, " ").split(/\n/)) { const n = tokens(line).length; if (n) LS.add(k); k += n; } }
   if (!heard.length) return null;
   const A = P.map(norm), B = heard.map((h) => norm(h.w)), n = A.length, m = B.length, gap = -0.45, W = m + 1;
   const D = new Float32Array((n + 1) * W), T = new Uint8Array((n + 1) * W);
@@ -190,10 +191,10 @@ export function align(text, heard, duration) {
   // le parole non agganciate si dividono lo spazio tra le vicine
   const out = [];
   for (let i = 0; i < n;) {
-    if (time[i]) { out.push({ w: clean(P[i]) || P[i], s: time[i][0], e: time[i][1] }); i++; continue; }
+    if (time[i]) { out.push({ w: clean(P[i]) || P[i], s: time[i][0], e: time[i][1], ...(LS.has(i) ? { ls: true } : {}) }); i++; continue; }
     let k = i; while (k < n && !time[k]) k++;
     const from = i ? time[i - 1][1] : Math.max(0, (time[k]?.[0] ?? duration) - (k - i) * 0.35), to = k < n ? time[k][0] : Math.min(duration, from + (k - i) * 0.35), step = Math.max(0.05, (to - from) / (k - i));
-    for (let q = i; q < k; q++) out.push({ w: clean(P[q]) || P[q], s: from + (q - i) * step, e: from + (q - i + 0.9) * step });
+    for (let q = i; q < k; q++) out.push({ w: clean(P[q]) || P[q], s: from + (q - i) * step, e: from + (q - i + 0.9) * step, ...(LS.has(q) ? { ls: true } : {}) });
     i = k;
   }
   return out;
@@ -225,4 +226,43 @@ export function markKeys(words, rate = 0.25, seed = 1) {
     since = key ? 0 : since + 1;
     return { ...x, key };
   });
+}
+
+// ── Dizionario che impara: ogni parola o frase che correggi la ricorda, e la volta dopo la scrive giusta da solo.
+const SEED = [[["chiano", "e", "macchiavelli"], "Kiane Machiavelli"], [["kiane", "e", "machiavelli"], "Kiane Machiavelli"], [["macchiavelli"], "Machiavelli"], [["chiane"], "Kiane"], [["kiane"], "Kiane"]];
+export function dict() { try { return [...JSON.parse(localStorage.getItem("rm_dict") || "[]"), ...SEED]; } catch { return SEED; } }
+/** Impara: le parole sentite (prima) diventano quelle che hai scritto (dopo). */
+export function learn(before, after) {
+  const from = before.map(norm).filter(Boolean), to = after.trim(); if (!from.length || !to || from.length > 6) return;
+  if (from.join(" ") === tokens(to).map(norm).join(" ")) return; // cambiato solo maiuscole o punteggiatura: niente da imparare
+  let L = []; try { L = JSON.parse(localStorage.getItem("rm_dict") || "[]"); } catch {}
+  L = L.filter(([f]) => f.join(" ") !== from.join(" ")); L.unshift([from, to]); localStorage.setItem("rm_dict", JSON.stringify(L.slice(0, 500)));
+}
+/** Applica il dizionario alle parole [{w,s,e}]: sostituisce parole o frasi intere, tenendo i tempi. */
+export function applyDict(words) {
+  const D = dict().sort((a, b) => b[0].length - a[0].length), N = words.map((w) => norm(w.w)), out = [];
+  for (let i = 0; i < words.length;) {
+    let hit = null;
+    for (const [from, to] of D) { const k = from.length; if (i + k > words.length) continue;
+      let ok = true; for (let q = 0; q < k && ok; q++) ok = N[i + q] === from[q] || (from[q].length > 4 && similarity0(N[i + q], from[q]) >= 0.8);
+      if (ok) { hit = [k, to]; break; } }
+    if (!hit) { out.push(words[i]); i++; continue; }
+    const [k, to] = hit, T = tokens(to), a = words[i].s, b = words[i + k - 1].e, step = (b - a) / T.length;
+    T.forEach((t, q) => out.push({ ...words[i], w: clean(t) || t, s: a + q * step, e: a + (q + 1) * step - 0.02 }));
+    i += k;
+  }
+  return out;
+}
+/** Le parole che sono cambiate tra prima e dopo, a gruppi: per imparare dalle correzioni. */
+export function changes(before, after) {
+  const A = before.map(norm), B = after.map(norm), n = A.length, m = B.length, L = Array.from({ length: n + 1 }, () => new Int16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0, j = 0, ra = [], rb = [];
+  const flush = () => { if (ra.length && rb.length) out.push([ra, rb]); ra = []; rb = []; };
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { flush(); i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) rb.push(after[j++]);
+    else ra.push(before[i++]);
+  }
+  flush(); return out;
 }

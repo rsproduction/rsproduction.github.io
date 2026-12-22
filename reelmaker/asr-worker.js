@@ -3,17 +3,19 @@
 import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
 
 env.allowLocalModels = false;
-// Sul telefono: modello compresso (q8, ~77 MB) e un solo thread, altrimenti Safari su iPhone finisce la memoria e chiude la pagina.
-// Se il telefono si è già chiuso una volta, "small" usa il modello più leggero (tiny, ~41 MB).
-let MODEL = "onnx-community/whisper-base_timestamped";
-let asr = null, device = null;
+// Livelli: 0 = whisper small (capisce bene il rap italiano, ~250 MB la prima volta), 1 = base, 2 = tiny.
+// Se un telefono si chiude per la memoria, la volta dopo l'app scende di un livello e lo ricorda.
+const MODELS = ["onnx-community/whisper-small_timestamped", "onnx-community/whisper-base_timestamped", "onnx-community/whisper-tiny_timestamped"];
+let MODEL = MODELS[0];
+let asr = null, device = null, DT = null;
 
-async function load(want, phone, small) {
-  if (small) MODEL = "onnx-community/whisper-tiny_timestamped";
+async function load(want, phone, level) {
+  MODEL = MODELS[Math.max(0, Math.min(2, level | 0))];
   if (phone) { env.backends.onnx.wasm.numThreads = 1; want = "wasm"; }
   const opts = (d) => ({
     device: d,
-    dtype: d === "webgpu" ? { encoder_model: "fp32", decoder_model_merged: "q4" } : { encoder_model: "q8", decoder_model_merged: "q8" }, // q8 = file *_quantized
+    // small: compresso (q8) va ancora bene. base e tiny: l'orecchio (encoder) pieno, se no sbagliano quasi tutto.
+    dtype: DT || (d === "webgpu" ? { encoder_model: "fp32", decoder_model_merged: "q4" } : MODEL === MODELS[0] ? { encoder_model: "q8", decoder_model_merged: "q8" } : { encoder_model: "fp32", decoder_model_merged: "q8" }),
     progress_callback: (p) => { if (p.status === "progress" && p.total) postMessage({ type: "load", file: p.file, loaded: p.loaded, total: p.total }); },
   });
   if (want === "webgpu") {
@@ -25,7 +27,8 @@ async function load(want, phone, small) {
 
 self.onmessage = async ({ data }) => {
   try {
-    if (!asr) await load(data.webgpu ? "webgpu" : "wasm", data.phone, data.small);
+    if (data.dtype) DT = data.dtype; // solo per le prove
+    if (!asr) await load(data.webgpu ? "webgpu" : "wasm", data.phone, data.level);
     postMessage({ type: "ready", device });
     const out = await asr(data.audio, {
       return_timestamps: "word", chunk_length_s: 30, stride_length_s: 5, task: "transcribe",

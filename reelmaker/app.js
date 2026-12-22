@@ -1,6 +1,6 @@
 // REEL MAKER web — stesse schermate dell'app iPhone: Home (cerchio +) → Scegli la parte / Montaggi → Il testo + Lo stile → I tuoi Reel (in verticale).
 import { FN, FN_HEADERS } from "./config.js";
-import { probe, loadAudio, analyse, to16k, fromWhisper, align, estimate, slice } from "./media.js";
+import { probe, loadAudio, analyse, to16k, fromWhisper, align, estimate, slice, applyDict, learn, changes } from "./media.js";
 import { makeReels, regenerate, at } from "./director.js";
 import { makeAura } from "./aura.js";
 import { STYLES, W, H, drawFrame, drawSample, loadFonts, wordAt, styleOf, styleName, fontsFor } from "./render.js";
@@ -306,7 +306,7 @@ $("#crea").onclick = async () => {
     S.reels = makeReels(master(), S.opts.count); S.blobs.clear();
     count("generati", S.reels.length);
     work.set(1); work.off(); openResults();
-    if (fixHint) toast("Parole sbagliate? Toccale nel Reel, oppure torna indietro: il testo è in «Lo incollo io».", 6000);
+    if (fixHint) toast("Parole sbagliate? Tocca «Testo»: cambi tutto, una frase o una parola, e me lo ricordo.", 6000);
   } catch (e) { work.off(); fail(e, "Qualcosa non va."); startPreviews(); }
 };
 
@@ -316,8 +316,11 @@ async function heard() {
   if (S.heard) return S.heard;
   work.on("Ascolto", S.mode === "montaggio" ? "Scrivo le parole della canzone." : "Scrivo le parole del video.");
   // se l'ultima trascrizione ha chiuso la pagina (memoria finita), stavolta uso il modello leggero
-  const phone = IOS || /Android|Mobi/.test(navigator.userAgent), small = phone && !!localStorage.getItem("rm_asr_crash");
-  localStorage.setItem("rm_asr_crash", "1");
+  const phone = IOS || /Android|Mobi/.test(navigator.userAgent);
+  // se l'ultima volta la pagina si è chiusa mentre ascoltava, scendo di un modello e lo ricordo
+  let level = +(localStorage.getItem("rm_asr_level") || 0); const tried = localStorage.getItem("rm_asr_try");
+  if (tried != null) { level = Math.min(2, +tried + 1); localStorage.setItem("rm_asr_level", level); }
+  localStorage.setItem("rm_asr_try", level);
   const audio = await to16k(S.audio);
   const webgpu = !!(navigator.gpu && (await navigator.gpu.requestAdapter().catch(() => null)));
   worker ||= new Worker(new URL("./asr-worker.js", import.meta.url), { type: "module" });
@@ -338,10 +341,10 @@ async function heard() {
     };
     // napoletano: il modello voce non ha il dialetto, ascolta come italiano (la lingua più vicina); poi correggi tu nel testo
     const lang = $("#lang").value === "neapolitan" ? "italian" : $("#lang").value || null;
-    worker.postMessage({ audio, language: lang, webgpu, phone, small }, [audio.buffer]);
-  }).finally(() => localStorage.removeItem("rm_asr_crash"));
+    worker.postMessage({ audio, language: lang, webgpu, phone, level }, [audio.buffer]);
+  }).finally(() => localStorage.removeItem("rm_asr_try"));
   work.off();
-  S.heard = fromWhisper(out);
+  S.heard = applyDict(fromWhisper(out)); // nomi e parole che hai già corretto, scritti giusti
   return S.heard;
 }
 
@@ -379,6 +382,7 @@ function openResults(focus = 0) {
         <span class="m">${meta(r)}</span>${r.aura != null ? "" : `<span class="h">Tocca una parola per cambiarla</span>`}</div>
       <div class="acts">
         ${r.aura != null ? "" : `<button class="act" data-a="style"><span>${ico("text")}</span>Stile</button>`}
+        ${r.aura != null ? "" : `<button class="act" data-a="text"><span>${ico("quote")}</span>Testo</button>`}
         <button class="act" data-a="regen"><span>${ico("regen")}</span>Rigenera</button>
         <button class="act save" data-a="save"><span>${ico("down")}</span>Salva</button>
       </div>
@@ -393,6 +397,7 @@ function openResults(focus = 0) {
       P.i === i && P.playing ? pause(true) : play(i);
     };
     pg.querySelector('[data-a="style"]')?.addEventListener("click", () => openStyleSheet(i));
+    pg.querySelector('[data-a="text"]')?.addEventListener("click", () => { pause(true); openText(i); });
     pg.querySelector('[data-a="regen"]').onclick = () => { const o = S.reels[i], r = o.aura != null ? makeAura(AU.A, AU.clips, AU.songData, o.variant + 3, o.n) : regenerate(master(), o); S.reels[i] = r; count("generati", 1); refreshPage(i); play(i); };
     pg.querySelector('[data-a="save"]').onclick = () => { pause(true); saveReels([S.reels[i]]); };
     still(i);
@@ -529,7 +534,7 @@ $("#styleDone").onclick = () => $("#styleSheet").close();
 const COLORS = ["#ffffff", "#ff6a13", "#ff2a3c", "#ffd400", "#35ff7a", "#2ef3ff", "#6f9bff", "#ff3df0", "#111111"];
 let wSel = null;
 function openWord(i, wi) {
-  wSel = { i, wi }; const w = S.reels[i].words[wi];
+  wSel = { i, wi, was: S.reels[i].words[wi].w }; const w = S.reels[i].words[wi];
   $("#wText").value = w.w; $("#wScale").value = w.scale || 1; $("#wDy").value = w.dy || 0; $("#wKey").checked = !!w.key;
   $("#wColors").innerHTML = COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${w.color === c ? "on" : ""}"></button>`).join("");
   $("#wReset").hidden = !(w.color || w.scale || w.dy);
@@ -548,7 +553,59 @@ $("#wDy").oninput = (e) => edit((w) => (w.dy = +e.target.value));
 $("#wKey").onchange = (e) => edit((w) => (w.key = e.target.checked));
 $("#wReset").onclick = () => { edit((w) => { delete w.color; delete w.scale; delete w.dy; }); $("#wScale").value = 1; $("#wDy").value = 0; };
 $("#wDone").onclick = () => { $("#wordSheet").close(); };
-$("#wordSheet").addEventListener("close", () => { if (wSel) { refreshPage(wSel.i); play(wSel.i); } });
+$("#wordSheet").addEventListener("close", () => { if (wSel) { const now = S.reels[wSel.i].words[wSel.wi]?.w; if (now && now !== wSel.was) { learn([wSel.was], now); spread(); } refreshPage(wSel.i); play(wSel.i); } });
+
+// ── Testo del Reel: tutto, una frase o una parola
+let tSel = null;
+const phrases = (ws) => { const out = []; let cur = []; ws.forEach((w, k) => { if (cur.length && (w.ls || w.s - ws[k - 1].e > 0.7 || cur.length >= 7)) { out.push(cur); cur = []; } cur.push(k); }); if (cur.length) out.push(cur); return out; };
+function openText(i) {
+  const r = S.reels[i]; tSel = { i, tab: "all" };
+  $("#tText").value = phrases(r.words).map((p) => p.map((k) => r.words[k].w).join(" ")).join("\n");
+  textTab("all"); $("#textSheet").showModal();
+}
+function textTab(t) {
+  tSel.tab = t; document.querySelectorAll("#tTabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+  $("#tAll").hidden = t !== "all"; $("#tLine").hidden = t !== "line"; $("#tWord").hidden = t !== "word"; $("#tSave").hidden = t === "word";
+  const r = S.reels[tSel.i];
+  if (t === "line") {
+    $("#tLines").innerHTML = phrases(r.words).map((p, n) => `<label class="tline"><span>${fmtT(r.words[p[0]].s)}</span><input data-p="${n}" value="${esc(p.map((k) => r.words[k].w).join(" "))}" /></label>`).join("");
+  }
+  if (t === "word") {
+    $("#tWords").innerHTML = r.words.map((w, k) => `<button data-k="${k}">${esc(w.w)}</button>`).join("");
+    document.querySelectorAll("#tWords button").forEach((b) => (b.onclick = () => { $("#textSheet").close(); openWord(tSel.i, +b.dataset.k); }));
+  }
+}
+const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+document.querySelectorAll("#tTabs button").forEach((b) => (b.onclick = () => textTab(b.dataset.t)));
+$("#tClose").onclick = () => $("#textSheet").close();
+$("#textSheet").addEventListener("close", () => { if (tSel && !$("#wordSheet").open) { refreshPage(tSel.i); play(tSel.i); } });
+/** Parole nuove al posto delle vecchie, negli stessi tempi; impara le differenze. */
+function rewrite(r, idx, text) {
+  const old = idx.map((k) => r.words[k]), heardLike = old.map((w) => ({ w: w.w, s: w.s, e: w.e }));
+  const a = old[0]?.s ?? 0, b = old[old.length - 1]?.e ?? r.dur;
+  let nw = align(text, heardLike, r.dur) || [];
+  if (!nw.length) return null;
+  nw = nw.map((w) => ({ ...w, s: Math.max(a, Math.min(b, w.s)), e: Math.max(a, Math.min(b, w.e)) }));
+  for (const w of nw) { const o = old.find((x) => x.w.toLowerCase() === w.w.toLowerCase() && Math.abs(x.s - w.s) < 0.3); if (o) Object.assign(w, { ...o, s: w.s, e: w.e, w: w.w }); }
+  for (const [x, y] of changes(old.map((w) => w.w), nw.map((w) => w.w))) learn(x, y.join(" "));
+  return nw;
+}
+$("#tSave").onclick = () => {
+  const r = S.reels[tSel.i];
+  if (tSel.tab === "all") { const nw = rewrite(r, r.words.map((_, k) => k), $("#tText").value); if (!nw) return toast("Scrivi almeno una parola."); r.words = nw; }
+  else { const P = phrases(r.words); let ws = r.words.slice();
+    for (let n = P.length - 1; n >= 0; n--) { const inp = document.querySelector(`#tLines input[data-p="${n}"]`), before = P[n].map((k) => r.words[k].w).join(" ");
+      if (!inp || inp.value.trim() === before) continue; const nw = rewrite(r, P[n], inp.value); if (!nw) continue; nw[0].ls = true; ws.splice(P[n][0], P[n].length, ...nw); }
+    r.words = ws; }
+  r.title = r.words.slice(0, 6).map((w) => w.w).join(" "); S.blobs.delete(r.id); spread();
+  $("#textSheet").close(); toast("Testo aggiornato. Le correzioni le ricordo per la prossima volta.");
+};
+/** Le correzioni valgono anche per gli altri Reel e per quelli che rigeneri. */
+function spread() {
+  if (S.words?.length) S.words = applyDict(S.words);
+  if (S.heard?.length) S.heard = applyDict(S.heard);
+  S.reels.forEach((r, k) => { if (k === tSel?.i && $("#textSheet").open) return; const nw = applyDict(r.words); if (nw.map((w) => w.w).join(" ") !== r.words.map((w) => w.w).join(" ")) { r.words = nw; S.blobs.delete(r.id); refreshPage(k); } });
+}
 
 // ── Salva
 async function render(reel, onP, signal) {

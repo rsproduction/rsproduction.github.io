@@ -203,6 +203,7 @@ export function align(text, heard, duration) {
 /** Stima veloce senza trascrivere: le parole si spargono dove c'è suono, in proporzione alla lunghezza. */
 export function estimate(text, an) {
   const P = tokens(text); if (!P.length) return [];
+  const LS = new Set(); let li = 0; for (const l of text.split(/\n+/)) { LS.add(li); li += tokens(l).length; } // inizio di ogni riga incollata
   const slots = []; an.voiced.forEach((v, i) => v && slots.push(i * 0.05));
   if (slots.length < P.length) for (let t = 0; t < an.duration; t += 0.05) slots.push(t);
   const weights = P.map((w) => norm(w).length + 2), tot = weights.reduce((a, b) => a + b, 0);
@@ -210,7 +211,7 @@ export function estimate(text, an) {
   return P.map((w, i) => {
     const a = slots[Math.floor((acc / tot) * (slots.length - 1))]; acc += weights[i];
     const b = slots[Math.min(slots.length - 1, Math.floor((acc / tot) * (slots.length - 1)))];
-    return { w: clean(w) || w, s: a, e: Math.max(a + 0.12, b) };
+    return { w: clean(w) || w, s: a, e: Math.max(a + 0.12, b), ...(LS.has(i) ? { ls: true } : {}) };
   });
 }
 

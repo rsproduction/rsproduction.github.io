@@ -13,7 +13,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const clock = (s) => { s = Math.max(0, s); return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`; };
 const ico = (id) => `<svg><use href="#i-${id}"/></svg>`;
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
-const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPad si presenta come Mac
+const PHONE = IOS || /Android|Mobi/.test(navigator.userAgent);
+// segno a che punto sono: se il telefono chiude la pagina, alla riapertura so dove è successo
+const step = (n) => { try { n ? localStorage.setItem("rm_step", n) : localStorage.removeItem("rm_step"); } catch {} };
 let current = "home";
 const show = (id) => { document.querySelectorAll(".screen").forEach((s) => (s.hidden = s.id !== id)); current = id; if (id !== "setup") stopPreviews(); if (id !== "results") stopPlayer(); };
 const toast = (t, ms = 2600) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), ms); };
@@ -89,6 +92,8 @@ for (const ev of ["pointerdown", "touchend", "click"]) document.addEventListener
 async function init() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   loadFonts(); loadFontList();
+  const died = localStorage.getItem("rm_step"); step(null);
+  if (died) setTimeout(() => toast(`L'ultima volta la pagina si è chiusa mentre: ${died}. Se ricapita dillo a Riccardo.`, 7000), 800);
   const fromLink = new URLSearchParams(location.hash.slice(1)).get("c");
   if (fromLink) history.replaceState(null, "", location.pathname);
   if (fromLink && fromLink.toUpperCase() !== code) { try { await enter(fromLink); } catch (e) { $("#gateCode").value = fromLink; $("#gateErr").textContent = e.message; return show("gate"); } }
@@ -147,10 +152,12 @@ tv.onclick = () => (tv.paused ? tv.play() : tv.pause());
 $("#trimCancel").onclick = () => { tv.pause(); $("#trim").close(); };
 $("#trimUse").onclick = () => usePart(+$("#trimStart").value, +$("#trimEnd").value);
 $("#trimAll").onclick = () => usePart(0, S.info.duration);
+const freeTrim = () => { tv.pause(); tv.removeAttribute("src"); tv.load(); if (trimUrl) { URL.revokeObjectURL(trimUrl); trimUrl = null; } };
 async function usePart(a, b) {
   tv.pause(); $("#trim").close();
   if (b - a > 600) return toast("Massimo 10 minuti: scegli una parte più corta.", 4000);
-  work.on("Leggo l'audio");
+  freeTrim(); // su iPhone ogni video aperto pesa: qui non serve più
+  work.on("Leggo l'audio"); step("leggevo l'audio");
   try {
     S.part = [a, b];
     S.audio = await loadAudio(S.file, a, b); work.set(0.6);
@@ -158,12 +165,13 @@ async function usePart(a, b) {
     S.poster = await grabPoster(S.file, a + (b - a) * 0.3);
     work.off(); openSetup();
   } catch (e) { work.off(); fail(e, "Non riesco a leggere l'audio di questo video."); }
+  step(null);
 }
 /** Un fotogramma del video per le anteprime degli stili. */
 function grabPoster(file, t) {
   return new Promise((ok) => {
     const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = URL.createObjectURL(file);
-    const done = (img) => { URL.revokeObjectURL(v.src); ok(img); };
+    const done = (img) => { const u = v.src; v.onerror = v.onseeked = v.onloadeddata = null; v.removeAttribute("src"); v.load(); URL.revokeObjectURL(u); ok(img); };
     const tm = setTimeout(() => done(null), 4000);
     v.onloadeddata = () => { try { v.currentTime = t; } catch { clearTimeout(tm); done(null); } };
     v.onseeked = () => { clearTimeout(tm); const c = document.createElement("canvas"); c.width = 360; c.height = Math.round(360 * (v.videoHeight / v.videoWidth || 16 / 9)); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); done(c); };
@@ -286,12 +294,13 @@ $("#crea").onclick = async () => {
   const text = $("#paste").value.trim();
   if (S.mine && !text) return toast("Incolla prima il testo, oppure scegli «Trascrivi tu».");
   try {
-    let heardOk = null;
+    let heardOk = null, noVoice = false; step("ascoltavo la voce");
     try { heardOk = await heard(); }
     catch (e) {
       work.off();
-      if (e.name === "AbortError") return startPreviews();
-      if (!S.mine) { if (!(await ask(e.message + " Creo i Reel senza testo?", "Crea senza testo"))) return startPreviews(); }
+      if (e.name === "AbortError") { step(null); return startPreviews(); }
+      if (e.name === "NoVoice") noVoice = true; // sul telefono creo lo stesso, subito
+      else if (!S.mine) { if (!(await ask(e.message + " Creo i Reel senza testo?", "Crea senza testo"))) { step(null); return startPreviews(); } }
     }
     S.words = S.mine ? (heardOk && align(text, heardOk, S.audio.duration)) || estimate(text, S.an) : heardOk || [];
     // il testo sentito resta scritto in «Lo incollo io»: se ci sono parole sbagliate le correggi lì (o toccando la parola nel Reel) e ricrei
@@ -301,20 +310,28 @@ $("#crea").onclick = async () => {
       for (const w of heardOk) { if (out && (w.s - last > 0.7 || n >= 7)) { out += "\n"; n = 0; } else if (out) out += " "; out += w.w; last = w.e; n++; }
       $("#paste").value = out; setMine(true); fixHint = true;
     }
-    work.on("Creo i Reel"); work.set(0.5);
+    work.on("Creo i Reel"); work.set(0.5); step("creavo i Reel");
     await loadFonts(); await fontsFor(S.style || "urban", S.font).catch(() => {});
     S.reels = makeReels(master(), S.opts.count); S.blobs.clear();
     count("generati", S.reels.length);
     work.set(1); work.off(); openResults();
     if (fixHint) toast("Parole sbagliate? Tocca «Testo»: cambi tutto, una frase o una parola, e me lo ricordo.", 6000);
-  } catch (e) { work.off(); fail(e, "Qualcosa non va."); startPreviews(); }
+    else if (noVoice && !S.mine) toast("Reel creati senza testo: la voce online non è ancora attiva. Tocca «Testo» e incolla le parole.", 8000);
+    setTimeout(() => step(null), 6000); // anche l'anteprima è partita
+  } catch (e) { step(null); work.off(); fail(e, "Qualcosa non va."); startPreviews(); }
 };
 
 /** Parole sentite nell'audio (Whisper nel telefono). Una volta sola per pezzo. */
 let worker = null;
 /** Voce intelligente online: Whisper large-v3 sul server (Groq). Se non risponde, uso il modello nel telefono. */
+async function cloudReady() {
+  if (!code || (LOCAL && code === "PROVA" && !localStorage.getItem("rm_cloud_test"))) return false;
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
+  // richiesta vuota: se la voce online è attiva risponde 400 («Audio vuoto»). Così non carico megabyte per niente.
+  try { return (await fetch(FN + "trascrivi", { method: "POST", signal: ctl.signal, headers: { ...FN_HEADERS, "x-reel-code": code } })).status === 400; }
+  catch { return false; } finally { clearTimeout(tm); }
+}
 async function cloudHeard(a16) {
-  if (!code || (LOCAL && code === "PROVA" && !localStorage.getItem("rm_cloud_test"))) return null;
   const n = a16.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
   str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
@@ -337,19 +354,16 @@ async function cloudHeard(a16) {
 async function heard() {
   if (S.heard) return S.heard;
   work.on("Ascolto", S.mode === "montaggio" ? "Scrivo le parole della canzone." : "Scrivo le parole del video.");
-  {
+  if (await cloudReady()) {
     work.set(0.2, "Ascolto", "Con la voce intelligente: capisce anche il rap e il napoletano.");
     const t0 = performance.now(), est = (S.audio.duration / 30) + 4, timer = setInterval(() => work.set(0.2 + 0.75 * (1 - Math.exp(-((performance.now() - t0) / 1000) / est))), 300);
     const w = await cloudHeard(await to16k(S.audio)).finally(() => clearInterval(timer));
     if (w) { work.off(); S.heard = applyDict(w); return S.heard; }
   }
-  // se l'ultima trascrizione ha chiuso la pagina (memoria finita), stavolta uso il modello leggero
-  const phone = IOS || /Android|Mobi/.test(navigator.userAgent);
-  // se l'ultima volta la pagina si è chiusa mentre ascoltava, scendo di un modello e lo ricordo
-  // telefono: parto dal modello base (orecchio pieno, ~136 MB): lo small (~250 MB) fa chiudere Safari su iPhone
-  let level = Math.max(phone ? 1 : 0, +(localStorage.getItem("rm_asr_level") || 0)); const tried = localStorage.getItem("rm_asr_try");
-  if (tried != null) { level = Math.min(2, +tried + 1); localStorage.setItem("rm_asr_level", level); }
-  localStorage.setItem("rm_asr_try", level);
+  if (abort.signal.aborted) throw new DOMException("Annullato", "AbortError");
+  // telefono: MAI il modello voce nella pagina. Occupa troppa memoria e Safari chiude tutto (e il testo veniva sbagliato).
+  if (PHONE) { work.off(); throw Object.assign(new Error("La voce online non risponde."), { name: "NoVoice" }); }
+  const phone = false, level = 0; // sul computer: modello small
   const audio = await to16k(S.audio);
   const webgpu = !!(navigator.gpu && (await navigator.gpu.requestAdapter().catch(() => null)));
   worker ||= new Worker(new URL("./asr-worker.js", import.meta.url), { type: "module" });
@@ -371,7 +385,7 @@ async function heard() {
     // napoletano: il modello voce non ha il dialetto, ascolta come italiano (la lingua più vicina); poi correggi tu nel testo
     const lang = $("#lang").value === "neapolitan" ? "italian" : $("#lang").value || null;
     worker.postMessage({ audio, language: lang, webgpu, phone, level }, [audio.buffer]);
-  }).finally(() => { localStorage.removeItem("rm_asr_try"); if (phone) { worker?.terminate(); worker = null; } }); // sul telefono libero subito la memoria della voce
+  });
   work.off();
   S.heard = applyDict(fromWhisper(out)); // nomi e parole che hai già corretto, scritti giusti
   return S.heard;
@@ -442,10 +456,13 @@ function refreshPage(i) {
   pg.querySelector(".t").textContent = r.title || "Reel " + r.n;
   pg.querySelector(".m").textContent = meta(r);
 }
-/** Primo fotogramma con testo, finché la pagina non è quella attiva. */
-async function still(i) {
+/** Primo fotogramma con testo, finché la pagina non è quella attiva. Uno alla volta: ogni video aperto pesa. */
+let stillQ = Promise.resolve();
+const still = (i) => (stillQ = stillQ.then(() => drawStill(i)).catch(() => {}));
+function trimVideos(keep) { if (PHONE) for (const [c, v] of videos) if (c !== keep) { v.pause(); v.removeAttribute("src"); v.load(); videos.delete(c); } }
+async function drawStill(i) {
   const reel = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
-  const t = (reel.words.find((w) => w.key)?.s ?? reel.words[0]?.s ?? 0.8) + 0.25, p = at(reel, t), v = videoFor(p.clip);
+  const t = (reel.words.find((w) => w.key)?.s ?? reel.words[0]?.s ?? 0.8) + 0.25, p = at(reel, t); trimVideos(p.clip); const v = videoFor(p.clip);
   await seek(v, Math.max(0, p.src)); if (P.i === i && P.playing) return;
   drawFrame(pg._ctx, reel, t, v.readyState >= 2 ? v : null, v.videoWidth, v.videoHeight);
 }
@@ -575,7 +592,8 @@ function edit(f) {
   document.querySelectorAll("#wColors button").forEach((b) => b.classList.toggle("on", b.dataset.c === w.color));
   $("#wReset").hidden = !(w.color || (w.scale && w.scale !== 1) || w.dy); drawSel();
 }
-function drawSel() { const r = S.reels[wSel.i], w = r.words[wSel.wi], pg = document.querySelector(`.page[data-i="${wSel.i}"]`); P.t = w.s + 0.3; const p = at(r, P.t), v = videoFor(p.clip); drawFrame(pg._ctx, r, P.t, v.readyState >= 2 ? v : null, v.videoWidth, v.videoHeight); }
+function drawSel() { const r = S.reels[wSel.i], w = r.words[wSel.wi], pg = document.querySelector(`.page[data-i="${wSel.i}"]`); P.t = w.s + 0.3; const p = at(r, P.t), v = videoFor(p.clip); drawFrame(pg._ctx, r, P.t, v.readyState >= 2 ? v : null, v.videoWidth, v.videoHeight);
+  if (v.readyState < 2 || Math.abs(v.currentTime - p.src) > 0.2) seek(v, Math.max(0, p.src)).then(() => { if (wSel && $("#wordSheet").open && v.readyState >= 2 && Math.abs(v.currentTime - p.src) < 0.2) drawSel(); }); }
 $("#wText").oninput = (e) => edit((w) => (w.w = e.target.value));
 $("#wScale").oninput = (e) => edit((w) => (w.scale = +e.target.value));
 $("#wDy").oninput = (e) => edit((w) => (w.dy = +e.target.value));
@@ -621,7 +639,10 @@ function rewrite(r, idx, text) {
 }
 $("#tSave").onclick = () => {
   const r = S.reels[tSel.i];
-  if (tSel.tab === "all") { const nw = rewrite(r, r.words.map((_, k) => k), $("#tText").value); if (!nw) return toast("Scrivi almeno una parola."); r.words = nw; }
+  if (tSel.tab === "all" && !r.words.length) { // Reel senza parole: le metto a tempo sulle parti cantate di questo pezzo
+    const nw = estimate($("#tText").value, { voiced: S.an.voiced.slice(Math.floor(r.a * 20), Math.ceil(r.b * 20)), duration: r.dur });
+    if (!nw.length) return toast("Scrivi almeno una parola."); r.words = nw; }
+  else if (tSel.tab === "all") { const nw = rewrite(r, r.words.map((_, k) => k), $("#tText").value); if (!nw) return toast("Scrivi almeno una parola."); r.words = nw; }
   else { const P = phrases(r.words); let ws = r.words.slice();
     for (let n = P.length - 1; n >= 0; n--) { const inp = document.querySelector(`#tLines input[data-p="${n}"]`), before = P[n].map((k) => r.words[k].w).join(" ");
       if (!inp || inp.value.trim() === before) continue; const nw = rewrite(r, P[n], inp.value); if (!nw) continue; nw[0].ls = true; ws.splice(P[n][0], P[n].length, ...nw); }

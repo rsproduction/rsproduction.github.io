@@ -691,8 +691,9 @@ $("#readyShare").onclick = async () => {
 let pubErr = "", confirmNow = false, pubLoading = false;
 $("#publish").onclick = () => { pause(false); openPub(); };
 $("#pubClose").onclick = () => $("#pub").close();
-async function openPub() {
-  confirmNow = false; pubErr = ""; $("#pub").showModal(); renderPub();
+async function openPub() { confirmNow = false; $("#pub").showModal(); await openPubAgain(); }
+async function openPubAgain() {
+  pubErr = ""; renderPub();
   if (M.token) { pubLoading = true; renderPub(); try { await refresh(); } catch (e) { pubErr = e.message; } pubLoading = false; renderPub(); }
 }
 const dot = (on) => `<span class="dot">${on ? ico("check") : ""}</span>`;
@@ -706,10 +707,12 @@ function renderPub() {
       <input id="mTok" class="field" type="password" placeholder="mrm_…" autocomplete="off" />
       ${pubErr ? `<p class="warn">⚠︎ ${esc(pubErr)}</p>` : ""}`;
     F.innerHTML = `<button class="big" id="mGo">${pubLoading ? "Collego…" : "Collega"}</button>`;
-    $("#mGo").onclick = async () => { pubErr = ""; pubLoading = true; renderPub(); try { await connect($("#mTok")?.value || ""); } catch (e) { pubErr = e.message; } pubLoading = false; renderPub(); };
+    $("#mGo").onclick = async () => { if (pubLoading) return; const tok = $("#mTok").value; /* prima di ridisegnare, se no il campo si svuota */ pubErr = ""; pubLoading = true; renderPub(); try { await connect(tok); } catch (e) { pubErr = e.message; } pubLoading = false; renderPub(); };
     return;
   }
-  if (!M.brands.length) { B.innerHTML = pubErr ? `<p class="warn">⚠︎ ${esc(pubErr)}</p>` : `<p class="sub">Apro Marimar…</p>`; F.innerHTML = ""; return; }
+  if (!M.brands.length) { B.innerHTML = pubErr ? `<p class="warn">⚠︎ ${esc(pubErr)}</p>` : `<p class="sub">Apro Marimar…</p>`;
+    F.innerHTML = pubErr ? `<button class="big" id="mRetry">Riprova</button><button class="cardbtn" id="mNew">Usa un altro token</button>` : "";
+    $("#mRetry")?.addEventListener("click", openPubAgain); $("#mNew")?.addEventListener("click", () => { forgetMarimar(); pubErr = ""; renderPub(); }); return; }
   M.start ||= new Date(Date.now() + 3600e3);
   const waiting = M.plan(S.reels).length, ev = M.everyHours;
   const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);

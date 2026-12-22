@@ -78,67 +78,61 @@ export async function to16k(buf) {
 }
 
 /** Spostamento fisso dei beat trovati rispetto al colpo vero, misurato con click di prova. */
-const BEAT_LAG = 0.004;
+const BEAT_LAG = 0.063; // dal frame della FFT all'attacco del colpo, come nell'app
 /** Beat, beat forti (inizio battuta), energia (0..1 ogni 0,1 s) e parti con suono. */
 export function analyse(buf) {
-  const sr = buf.sampleRate, hop = Math.round(sr * 0.01), n = Math.floor(buf.length / hop);
-  const L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
-  // tre bande (cassa < 150 Hz, medi, alti > 2 kHz) con filtri semplici, energia ogni 10 ms
-  const rms = new Float32Array(n), bl = new Float32Array(n), bm = new Float32Array(n), bh = new Float32Array(n);
-  const k1 = 1 - Math.exp(-2 * Math.PI * 150 / sr), k2 = 1 - Math.exp(-2 * Math.PI * 2000 / sr);
-  let l1 = 0, l2 = 0, m1 = 0;
+  const sr0 = buf.sampleRate, L0 = buf.getChannelData(0), R0 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L0;
+  // energia ogni 10 ms (per energia e parti con suono)
+  const hop0 = Math.round(sr0 * 0.01), n0 = Math.floor(buf.length / hop0), rms = new Float32Array(n0);
+  for (let f = 0; f < n0; f++) { let e = 0; for (let i = f * hop0, end = i + hop0; i < end; i++) { const x = (L0[i] + R0[i]) * 0.5; e += x * x; } rms[f] = Math.sqrt(e / hop0); }
+  // beat: stesso metodo dell'app iPhone (FFT 2048 a 22050 Hz, flusso spettrale su 32 bande, programmazione dinamica)
+  const rate = 22050, ratio = sr0 / rate, m = Math.floor(buf.length / ratio), x = new Float32Array(m);
+  for (let i = 0; i < m; i++) { const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio)); let s = 0; for (let j = a; j < b; j++) s += (L0[j] + R0[j]) * 0.5; x[i] = s / (b - a); }
+  const N = 2048, hop = 512, half = N / 2, n = Math.floor((m - N) / hop), fps = rate / hop;
+  if (n < 100) return { duration: buf.duration, bpm: 0, beats: [], strong: [], energy: energyOf(rms), voiced: voicedOf(rms) };
+  const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+  const bin = (f) => Math.floor(f * N / rate), edges = [];
+  for (let i = 0; i <= 32; i++) edges.push(Math.min(half - 1, Math.max((edges[edges.length - 1] ?? 0) + 1, bin(30 * Math.pow(9500 / 30, i / 32)))));
+  const re = new Float32Array(N), im = new Float32Array(N), mag = new Float32Array(half), pb = new Float32Array(32);
+  const flux = new Float32Array(n), low = new Float32Array(n); let pl = 0;
+  const rev = new Uint16Array(N); for (let i = 0, j = 0; i < N; i++) { rev[i] = j; let bit = N >> 1; while (j & bit) { j ^= bit; bit >>= 1; } j |= bit; }
+  const cs = new Float32Array(half), sn = new Float32Array(half); for (let i = 0; i < half; i++) { cs[i] = Math.cos(-2 * Math.PI * i / N); sn[i] = Math.sin(-2 * Math.PI * i / N); }
   for (let f = 0; f < n; f++) {
-    let e = 0, el = 0, em = 0, eh = 0;
-    for (let i = f * hop, end = i + hop; i < end; i++) {
-      const x = (L[i] + R[i]) * 0.5; l1 += k1 * (x - l1); l2 += k1 * (l1 - l2); m1 += k2 * (x - m1);
-      const lo = l2, mid = m1 - l2, hi = x - m1; e += x * x; el += lo * lo; em += mid * mid; eh += hi * hi;
-    }
-    rms[f] = Math.sqrt(e / hop); bl[f] = Math.log1p(2e4 * el / hop); bm[f] = Math.log1p(2e4 * em / hop); bh[f] = Math.log1p(2e4 * eh / hop);
+    for (let i = 0; i < N; i++) { re[rev[i]] = x[f * hop + i] * win[i]; im[rev[i]] = 0; }
+    for (let size = 2; size <= N; size <<= 1) { const h = size >> 1, st = N / size;
+      for (let s = 0; s < N; s += size) for (let k = 0; k < h; k++) { const c = cs[k * st], d = sn[k * st], a = s + k, b = a + h, tr = re[b] * c - im[b] * d, ti = re[b] * d + im[b] * c; re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti; } }
+    for (let i = 0; i < half; i++) mag[i] = Math.hypot(re[i], im[i]);
+    let fl = 0; for (let b = 0; b < 32; b++) { const a = edges[b], e = Math.max(a + 1, edges[b + 1]); let s = 0; for (let i = a; i < e; i++) s += mag[i]; const v = Math.log1p(s / (e - a) * 4); fl += Math.max(0, v - pb[b]); pb[b] = v; }
+    flux[f] = fl; let l = 0; for (let i = 1; i < bin(130); i++) l += mag[i]; low[f] = Math.max(0, l - pl); pl = l;
   }
-  // inizio dei colpi: quanto sale ogni banda (la cassa pesa di più), meno la media locale
-  const raw = new Float32Array(n), lowOn = new Float32Array(n);
-  for (let f = 1; f < n; f++) {
-    const dl = Math.max(0, bl[f] - bl[f - 1]);
-    lowOn[f] = dl; raw[f] = 1.5 * dl + Math.max(0, bm[f] - bm[f - 1]) + Math.max(0, bh[f] - bh[f - 1]);
-  }
-  const onset = new Float32Array(n); let acc = 0;
-  for (let f = 0; f < n; f++) { acc += raw[f] - (f >= 40 ? raw[f - 40] : 0); onset[f] = Math.max(0, raw[f] - acc / Math.min(f + 1, 40)); }
-  let mean = 0, sq = 0; for (let f = 0; f < n; f++) { mean += onset[f]; sq += onset[f] * onset[f]; }
-  mean /= Math.max(1, n); const sd = Math.sqrt(Math.max(1e-9, sq / Math.max(1, n) - mean * mean));
-  const on = Float32Array.from(onset, (v) => v / sd);
-  // tempo: autocorrelazione 60-200 BPM, preferenza intorno a 120, poi periodo preciso (frazioni di frame)
-  const ac = (lag) => { let v = 0; for (let f = lag; f < n; f++) v += on[f] * on[f - lag]; return v / Math.max(1, n - lag); };
-  const A = new Float32Array(206); for (let lag = 14; lag <= 205; lag++) A[lag] = ac(lag);
-  let best = 50, bestV = -Infinity;
-  for (let lag = 30; lag <= 100; lag++) {
-    const bpm = 6000 / lag, v = (A[lag] + 0.5 * A[2 * lag] + 0.25 * A[Math.round(lag / 2)]) * Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120) / 0.9, 2));
-    if (v > bestV) { bestV = v; best = lag; }
-  }
-  const y0 = A[best - 1], y1 = A[best], y2 = A[best + 1], den = y0 - 2 * y1 + y2;
-  const P = best + (den < 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y0 - y2) / den)) : 0);
-  // beat: programmazione dinamica (Ellis 2007), come nell'app: segue la canzone senza scivolare fuori tempo
+  let mean = 0, sq = 0; for (let f = 0; f < n; f++) { mean += flux[f]; sq += flux[f] * flux[f]; } mean /= n;
+  const sd = Math.max(1e-6, Math.sqrt(Math.max(0, sq / n - mean * mean))), on = Float32Array.from(flux, (v) => (v - mean) / sd);
+  let P = 0, bestV = -Infinity;
+  for (let lag = Math.floor(fps * 60 / 200); lag <= Math.floor(fps * 60 / 55); lag++) { let s = 0; for (let f = lag; f < n; f++) s += on[f] * on[f - lag]; s /= n - lag; const b = 60 * fps / lag, w = Math.exp(-0.5 * Math.pow(Math.log2(b / 118) / 0.8, 2)); if (s * w > bestV) { bestV = s * w; P = lag; } }
   const D = new Float32Array(n), B = new Int32Array(n).fill(-1);
-  for (let i = 0; i < n; i++) {
-    let m = -Infinity, q = -1; const a = Math.max(0, Math.floor(i - 2 * P)), b = Math.ceil(i - P / 2);
-    for (let j = a; j < b; j++) { const l = Math.log((i - j) / P), v = D[j] - 100 * l * l; if (v > m) { m = v; q = j; } }
-    D[i] = on[i] + (q >= 0 && m > 0 ? m : 0); if (q >= 0 && m > 0) B[i] = q;
-  }
-  let i = n - 1, hiD = -Infinity; for (let j = Math.max(0, Math.floor(n - P)); j < n; j++) if (D[j] > hiD) { hiD = D[j]; i = j; }
+  for (let i = 0; i < n; i++) { D[i] = on[i]; let mx = 0, q = -1; const a = Math.max(0, i - 2 * P), b = i - Math.floor(P / 2);
+    for (let j = a; j < b; j++) { const l = Math.log((i - j) / P), v = D[j] - 100 * l * l; if (q < 0 || v > mx) { mx = v; q = j; } }
+    if (q >= 0 && mx > 0) { D[i] += mx; B[i] = q; } }
+  let i = n - 1, hiD = -Infinity; for (let j = Math.max(0, n - P); j < n; j++) if (D[j] > hiD) { hiD = D[j]; i = j; }
   const frames = []; while (i >= 0) { frames.push(i); i = B[i]; } frames.reverse();
-  const beats = frames.map((f) => Math.max(0, f * 0.01 + BEAT_LAG));
-  // battuta: il beat con più cassa ogni 4
-  let bar = 0, barV = -1;
-  for (let o = 0; o < 4; o++) { let v = 0; for (let k = o; k < frames.length; k += 4) v += lowOn[frames[k]] + 0.5 * (lowOn[frames[k] + 1] || 0); if (v > barV) { barV = v; bar = o; } }
+  const beats = frames.map((f) => f / fps + BEAT_LAG);
+  let bar = 0, barV = -1; for (let o = 0; o < 4; o++) { let v = 0, c = 0; for (let k = o; k < frames.length; k += 4) { v += low[frames[k]] + (low[frames[k] + 1] || 0); c++; } v /= Math.max(1, c); if (v > barV) { barV = v; bar = o; } }
   const strong = beats.filter((_, k) => k % 4 === bar);
-  // energia ogni 0,1 s, lisciata su 1 s, normalizzata
-  const E = new Float32Array(Math.ceil(n / 10));
+  return { duration: buf.duration, bpm: Math.round(600 * fps / P) / 10, beats, strong, energy: energyOf(rms), voiced: voicedOf(rms) };
+}
+function energyOf(rms) {
+  const n = rms.length, E = new Float32Array(Math.ceil(n / 10));
   for (let i = 0; i < E.length; i++) { let s = 0, c = 0; for (let f = i * 10 - 50; f < i * 10 + 50; f++) if (f >= 0 && f < n) { s += rms[f]; c++; } E[i] = c ? s / c : 0; }
   const sorted = Array.from(E).sort((a, b) => a - b), lo = sorted[Math.floor(sorted.length * 0.05)] || 0, top = sorted[Math.floor(sorted.length * 0.97)] || 1;
   for (let i = 0; i < E.length; i++) E[i] = Math.min(1, Math.max(0, (E[i] - lo) / Math.max(1e-6, top - lo)));
+  return E;
+}
+function voicedOf(rms) {
+  const n = rms.length;
   // parti con suono (per distribuire il testo se non si trascrive)
   const sr2 = Array.from(rms).sort((a, b) => a - b), thr = Math.max(0.006, Math.min((sr2[Math.floor(sr2.length * 0.1)] || 0) * 1.5, (sr2[Math.floor(sr2.length * 0.5)] || 0) * 0.7));
   const voiced = new Uint8Array(Math.ceil(n / 5)); for (let i = 0; i < voiced.length; i++) { let s = 0; for (let f = i * 5; f < i * 5 + 5 && f < n; f++) s += rms[f]; voiced[i] = s / 5 > thr ? 1 : 0; }
-  return { duration: buf.duration, bpm: Math.round(6000 / P), beats, strong, energy: E, voiced };
+  return voiced;
 }
 export const energyAt = (an, t) => an.energy[Math.max(0, Math.min(an.energy.length - 1, Math.round(t * 10)))] || 0;
 

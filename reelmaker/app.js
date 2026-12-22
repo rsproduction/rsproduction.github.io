@@ -318,7 +318,8 @@ async function heard() {
   // se l'ultima trascrizione ha chiuso la pagina (memoria finita), stavolta uso il modello leggero
   const phone = IOS || /Android|Mobi/.test(navigator.userAgent);
   // se l'ultima volta la pagina si è chiusa mentre ascoltava, scendo di un modello e lo ricordo
-  let level = +(localStorage.getItem("rm_asr_level") || 0); const tried = localStorage.getItem("rm_asr_try");
+  // telefono: parto dal modello base (orecchio pieno, ~136 MB): lo small (~250 MB) fa chiudere Safari su iPhone
+  let level = Math.max(phone ? 1 : 0, +(localStorage.getItem("rm_asr_level") || 0)); const tried = localStorage.getItem("rm_asr_try");
   if (tried != null) { level = Math.min(2, +tried + 1); localStorage.setItem("rm_asr_level", level); }
   localStorage.setItem("rm_asr_try", level);
   const audio = await to16k(S.audio);
@@ -342,7 +343,7 @@ async function heard() {
     // napoletano: il modello voce non ha il dialetto, ascolta come italiano (la lingua più vicina); poi correggi tu nel testo
     const lang = $("#lang").value === "neapolitan" ? "italian" : $("#lang").value || null;
     worker.postMessage({ audio, language: lang, webgpu, phone, level }, [audio.buffer]);
-  }).finally(() => localStorage.removeItem("rm_asr_try"));
+  }).finally(() => { localStorage.removeItem("rm_asr_try"); if (phone) { worker?.terminate(); worker = null; } }); // sul telefono libero subito la memoria della voce
   work.off();
   S.heard = applyDict(fromWhisper(out)); // nomi e parole che hai già corretto, scritti giusti
   return S.heard;

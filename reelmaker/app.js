@@ -1,6 +1,6 @@
 // REEL MAKER web — stesse schermate dell'app iPhone: Home (cerchio +) → Scegli la parte / Montaggi → Il testo + Lo stile → I tuoi Reel (in verticale).
 import { FN, FN_HEADERS } from "./config.js";
-import { probe, loadAudio, analyse, to16k, fromWhisper, align, estimate, slice, applyDict, learn, changes } from "./media.js";
+import { probe, loadAudio, analyse, to16k, fromWhisper, align, estimate, slice, applyDict, learn, changes, dict, clean } from "./media.js";
 import { makeReels, regenerate, at } from "./director.js";
 import { makeAura } from "./aura.js";
 import { STYLES, W, H, drawFrame, drawSample, loadFonts, wordAt, styleOf, styleName, fontsFor } from "./render.js";
@@ -312,9 +312,37 @@ $("#crea").onclick = async () => {
 
 /** Parole sentite nell'audio (Whisper nel telefono). Una volta sola per pezzo. */
 let worker = null;
+/** Voce intelligente online: Whisper large-v3 sul server (Groq). Se non risponde, uso il modello nel telefono. */
+async function cloudHeard(a16) {
+  if (!code || (LOCAL && code === "PROVA" && !localStorage.getItem("rm_cloud_test"))) return null;
+  const n = a16.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, a16[i])) * 32767, true);
+  const lang = { italian: "it", neapolitan: "it", english: "en", spanish: "es", french: "fr" }[$("#lang").value] || "";
+  const vocab = [...new Set(dict().map(([, to]) => to))].slice(0, 40).join(", ");
+  const prompt = ($("#lang").value === "neapolitan" ? "Rap in napoletano. " : "") + (vocab ? "Nomi e parole: " + vocab + "." : "");
+  const ctl = new AbortController(), stop = () => ctl.abort(), tm = setTimeout(stop, 90000); abort.signal.addEventListener("abort", stop, { once: true });
+  try {
+    const r = await fetch(FN + "trascrivi", { method: "POST", signal: ctl.signal, body: buf,
+      headers: { ...FN_HEADERS, "Content-Type": "audio/wav", "x-reel-code": code, "x-lang": lang, "x-prompt": encodeURIComponent(prompt) } });
+    if (!r.ok) return null;
+    const { words, segs } = await r.json(); if (!words?.length) return null;
+    const starts = new Set((segs || []).map((t) => t.toFixed(2)));
+    return words.map((w) => ({ w: clean(w.w), s: w.s, e: Math.max(w.e, w.s + 0.08), ...(starts.has((+w.s).toFixed(2)) ? { ls: true } : {}) })).filter((w) => w.w);
+  } catch (e) { if (abort.signal.aborted) throw new DOMException("Annullato", "AbortError"); return null; }
+  finally { clearTimeout(tm); }
+}
+
 async function heard() {
   if (S.heard) return S.heard;
   work.on("Ascolto", S.mode === "montaggio" ? "Scrivo le parole della canzone." : "Scrivo le parole del video.");
+  {
+    work.set(0.2, "Ascolto", "Con la voce intelligente: capisce anche il rap e il napoletano.");
+    const t0 = performance.now(), est = (S.audio.duration / 30) + 4, timer = setInterval(() => work.set(0.2 + 0.75 * (1 - Math.exp(-((performance.now() - t0) / 1000) / est))), 300);
+    const w = await cloudHeard(await to16k(S.audio)).finally(() => clearInterval(timer));
+    if (w) { work.off(); S.heard = applyDict(w); return S.heard; }
+  }
   // se l'ultima trascrizione ha chiuso la pagina (memoria finita), stavolta uso il modello leggero
   const phone = IOS || /Android|Mobi/.test(navigator.userAgent);
   // se l'ultima volta la pagina si è chiusa mentre ascoltava, scendo di un modello e lo ricordo

@@ -1,6 +1,9 @@
 // Supabase Edge Function "reelmaker" — porta di REEL MAKER web (rsproduction.it/reelmaker).
 //  POST /reelmaker/entra     {code}                  → {name}   controlla il codice dell'amico
 //  POST /reelmaker/conta     {code, kind, n, detail} → {ok}     conta Reel generati / salvati / pubblicati
+//  POST /reelmaker/trascrivi (header x-reel-code, x-lang, x-prompt; corpo = audio WAV) → {words:[{w,s,e}]}
+//       Whisper large-v3 su Groq: capisce il rap e il napoletano molto meglio del modello nel telefono.
+//       La chiave è il segreto GROQ_API_KEY di Supabase; l'audio passa e basta, non viene salvato.
 //  *    /reelmaker/marimar/… (header x-reel-code, x-marimar-token) → inoltra a https://marimar.dazehub.app/api/v1/…
 // Serve perché l'API di Marimar non manda gli header CORS e il browser non la può chiamare da solo.
 // Il token Marimar dell'amico passa e basta: non viene salvato né scritto nei log.
@@ -19,7 +22,7 @@ function cors(req: Request) {
   const o = req.headers.get("origin") || "";
   return {
     "Access-Control-Allow-Origin": ORIGINS.includes(o) ? o : ORIGINS[0],
-    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-reel-code, x-marimar-token, idempotency-key",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-reel-code, x-marimar-token, idempotency-key, x-lang, x-prompt",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -65,6 +68,33 @@ Deno.serve(async (req) => {
       await db("reel_events", { method: "POST", body: JSON.stringify({ code: f.code, kind, n: num, detail: d }) });
       await seen(f.code);
       return json(req, { ok: true });
+    }
+
+    if (path === "trascrivi" && req.method === "POST") {
+      if (!(await friend(req.headers.get("x-reel-code")))) return json(req, { error: "Codice REEL MAKER non valido." }, 401);
+      const key = Deno.env.get("GROQ_API_KEY");
+      if (!key) return json(req, { error: "no_key" }, 503);
+      const audio = await req.arrayBuffer();
+      if (audio.byteLength < 1000) return json(req, { error: "Audio vuoto." }, 400);
+      if (audio.byteLength > 24 * 1024 * 1024) return json(req, { error: "too_large" }, 413);
+      const f = new FormData();
+      f.append("file", new Blob([audio], { type: "audio/wav" }), "audio.wav");
+      f.append("model", "whisper-large-v3");
+      f.append("response_format", "verbose_json");
+      f.append("timestamp_granularities[]", "word");
+      f.append("timestamp_granularities[]", "segment");
+      f.append("temperature", "0");
+      const lang = (req.headers.get("x-lang") || "").slice(0, 5);
+      if (/^[a-z]{2}$/.test(lang)) f.append("language", lang);
+      // nomi e parole già corretti (es. Kiane Machiavelli): Whisper li scrive giusti
+      const prompt = decodeURIComponent(req.headers.get("x-prompt") || "").slice(0, 800);
+      if (prompt) f.append("prompt", prompt);
+      const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: f });
+      if (!r.ok) { console.error("groq", r.status, (await r.text()).slice(0, 300)); return json(req, { error: r.status === 429 ? "busy" : "groq" }, 502); }
+      const out = await r.json();
+      const words = (out.words || []).map((w: { word: string; start: number; end: number }) => ({ w: String(w.word).trim(), s: w.start, e: w.end })).filter((w: { w: string }) => w.w);
+      const segs = (out.segments || []).map((g: { start: number }) => g.start);
+      return json(req, { words, segs, language: out.language || null });
     }
 
     if (path.startsWith("marimar/")) {

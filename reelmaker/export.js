@@ -31,7 +31,18 @@ async function sinkFor(file) {
   const s = new CanvasSink(track, { width: W, height: H, fit: "cover", poolSize: 2 });
   sinks.set(file, s); return s;
 }
-export function forget() { sinks.clear(); }
+export function forget() { sinks.clear(); tracks.clear(); }
+
+// fotogrammi per l'anteprima (più piccoli). Un lettore per ogni pezzo: due pezzi della stessa clip non si pestano i piedi
+const tracks = new Map();
+async function small(file) {
+  if (!tracks.has(file)) tracks.set(file, new Input({ source: new BlobSource(file), formats: ALL_FORMATS }).getPrimaryVideoTrack());
+  const track = await tracks.get(file);
+  if (!track || !(await track.canDecode())) throw new Error("video non leggibile");
+  return new CanvasSink(track, { width: 540, height: 960, fit: "cover", poolSize: 4 });
+}
+export async function* frames(file, a, b) { yield* (await small(file)).canvases(a, b); }
+export async function frameAt(file, t) { return (await (await small(file)).getCanvas(Math.max(0, t)))?.canvas || null; }
 
 /**
  * reel: dal regista. files: i file sorgente (uno per il video, le clip per i montaggi). audio: AudioBuffer del master.

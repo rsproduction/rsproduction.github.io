@@ -5,7 +5,7 @@ import { makeReels, regenerate, at } from "./director.js";
 import { makeAura } from "./aura.js";
 import { STYLES, W, H, drawFrame, drawSample, loadFonts, wordAt, styleOf, styleName, fontsFor } from "./render.js";
 import { loadFontList, FONTS, preset, COUNT, CATS, EMOJI, ensureFont } from "./textlib.js";
-import { exportReel, support, forget as forgetSinks } from "./export.js";
+import { exportReel, support, frames, frameAt, forget as forgetSinks } from "./export.js";
 import { M, QUANDO, NET_NAME, connect, forget as forgetMarimar, refresh, label, send, setCode } from "./marimar.js";
 
 const $ = (s) => document.querySelector(s);
@@ -132,7 +132,7 @@ let trimUrl = null;
 const tv = $("#trimVideo");
 function openTrim() {
   if (trimUrl) URL.revokeObjectURL(trimUrl);
-  trimUrl = URL.createObjectURL(S.file); tv.src = trimUrl;
+  trimUrl = URL.createObjectURL(S.file); tv.src = trimUrl; tv.load();
   const d = S.info.duration;
   $("#trimStart").max = $("#trimEnd").max = d.toFixed(2);
   $("#trimStart").value = 0; $("#trimEnd").value = d.toFixed(2);
@@ -170,7 +170,7 @@ async function usePart(a, b) {
 /** Un fotogramma del video per le anteprime degli stili. */
 function grabPoster(file, t) {
   return new Promise((ok) => {
-    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = URL.createObjectURL(file);
+    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = URL.createObjectURL(file); v.load();
     const done = (img) => { const u = v.src; v.onerror = v.onseeked = v.onloadeddata = null; v.removeAttribute("src"); v.load(); URL.revokeObjectURL(u); ok(img); };
     const tm = setTimeout(() => done(null), 4000);
     v.onloadeddata = () => { try { v.currentTime = t; } catch { clearTimeout(tm); done(null); } };
@@ -394,7 +394,7 @@ async function heard() {
 // ── 3. I TUOI REEL — pagine a tutto schermo, si scorrono in verticale
 const videos = new Map(), urls = new Map();
 const urlFor = (clip) => { if (!urls.has(clip)) urls.set(clip, URL.createObjectURL(files()[clip])); return urls.get(clip); };
-const newVideo = (clip) => { const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = urlFor(clip); return v; };
+const newVideo = (clip) => { const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = urlFor(clip); v.load(); return v; }; // load(): senza, su iPhone Safari legge solo la durata e lo sfondo resta nero
 function videoFor(clip) {
   if (videos.has(clip)) return videos.get(clip);
   const v = newVideo(clip); videos.set(clip, v); return v;
@@ -464,7 +464,23 @@ async function drawStill(i) {
   const reel = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
   const t = (reel.words.find((w) => w.key)?.s ?? reel.words[0]?.s ?? 0.8) + 0.25, p = at(reel, t); trimVideos(p.clip); const v = videoFor(p.clip);
   await seek(v, Math.max(0, p.src)); if (P.i === i && P.playing) return;
-  drawFrame(pg._ctx, reel, t, v.readyState >= 2 ? v : null, v.videoWidth, v.videoHeight);
+  if (v.readyState >= 2) return drawFrame(pg._ctx, reel, t, v, v.videoWidth, v.videoHeight);
+  const c = await frameAt(files()[p.clip], p.src).catch(() => null); if (!live()) drawFrame(pg._ctx, reel, t, c, c?.width, c?.height);
+}
+
+/** Piano B dell'anteprima: se Safari non dà le immagini del video (risparmio energetico, file pesanti) le decodifico io, come nell'esportazione. */
+let byHand = false;
+async function decodeSeg(reel, k, run, dec) {
+  if (k >= reel.segs.length || dec.has(k)) return;
+  const g = reel.segs[k], end = g.src + (g.t1 - g.t0) * g.speed; dec.set(k, null); dec.delete(k - 2);
+  const on = () => P.run === run && P.playing && P.t < g.t1;
+  try {
+    for await (const c of frames(files()[g.clip], Math.max(0, g.src), end)) {
+      const t = g.t0 + (c.timestamp - g.src) / g.speed;
+      while (on() && dec.get(k) && P.t < t) await new Promise(requestAnimationFrame);
+      if (!on()) return; dec.set(k, c.canvas);
+    }
+  } catch (e) { console.warn("anteprima", e); }
 }
 
 // anteprima: video muti + audio del Reel da Web Audio, sincronizzati sull'orologio dell'audio
@@ -483,20 +499,29 @@ async function play(i) {
   const src = P.actx.createBufferSource(); src.buffer = reel.audio || slice(S.audio, reel.a, reel.b, 0.005); src.connect(P.actx.destination);
   P.src = src; P.t0 = P.actx.currentTime + 0.05 - startAt; src.start(P.actx.currentTime + 0.05, startAt); P.playing = true;
   src.onended = () => { if (P.src === src && P.playing) { P.t = 0; play(i); } }; // in loop, come nell'app
-  let shown = null;
+  const run = (P.run = (P.run || 0) + 1); // riproduzione nuova: quella di prima smette di decodificare
+  let shown = null, okAt = performance.now(); const dec = new Map();
   const loop = () => {
     if (!P.playing || P.i !== i) return;
     // l'audio è l'orologio; tolgo la latenza dell'uscita così immagine e suono coincidono
     P.t = Math.max(0, P.actx.currentTime - P.t0 - (P.actx.outputLatency || 0));
-    const p = at(reel, P.t), k = reel.segs.indexOf(p.seg), vv = slotVideo(reel, k);
+    const p = at(reel, P.t), k = reel.segs.indexOf(p.seg);
+    if (byHand) {
+      decodeSeg(reel, k, run, dec); decodeSeg(reel, k + 1, run, dec);
+      shown = dec.get(k) || shown;
+      drawFrame(pg._ctx, reel, P.t, shown, shown?.videoWidth || shown?.width, shown?.videoHeight || shown?.height); pg._live = true;
+      P.raf = requestAnimationFrame(loop); return;
+    }
+    const vv = slotVideo(reel, k);
     if (k + 1 < reel.segs.length) slotVideo(reel, k + 1); // il prossimo pezzo si prepara in anticipo
     dropSlots(new Set([reel.id + ":" + k, reel.id + ":" + (k + 1)]));
-    if (vv.paused) { vv.playbackRate = p.seg.speed; vv.play().catch(() => {}); }
+    if (vv.paused) { vv.playbackRate = p.seg.speed; vv.play().catch((e) => { if (e.name === "NotAllowedError") byHand = true; }); }
     // tiene il video agganciato all'audio: piccole correzioni di velocità, salto solo se è molto indietro
     const drift = vv.currentTime - p.src;
     if (Math.abs(drift) > 0.25 && !vv.seeking) vv.currentTime = p.src;
     else vv.playbackRate = p.seg.speed * (1 - Math.max(-0.08, Math.min(0.08, drift * 1.5)));
-    if (vv.readyState >= 2 && !vv.seeking) shown = vv;
+    if (vv.readyState >= 2 && !vv.seeking) { shown = vv; okAt = performance.now(); }
+    else if (performance.now() - okAt > 500) { byHand = true; dropSlots(new Set()); shown = null; }
     drawFrame(pg._ctx, reel, P.t, shown, shown?.videoWidth, shown?.videoHeight);
     P.raf = requestAnimationFrame(loop);
   };

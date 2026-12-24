@@ -539,12 +539,13 @@ let byHand = false;
 async function decodeSeg(reel, k, run, dec) {
   if (k >= reel.segs.length || dec.has(k)) return;
   const g = reel.segs[k], end = g.src + (g.t1 - g.t0) * g.speed; dec.set(k, null); dec.delete(k - 2);
-  const on = () => P.run === run && P.playing && P.t < g.t1;
+  const on = () => P.run === run && P.playing;
   try {
     for await (const c of frames(files()[g.clip], Math.max(0, g.src), end)) {
       const t = g.t0 + (c.timestamp - g.src) / g.speed;
       while (on() && dec.get(k) && P.t < t) await new Promise(requestAnimationFrame);
-      if (!on()) return; dec.set(k, c.canvas);
+      if (!on()) return; dec.set(k, c.canvas); dec.last = c.canvas; // telefono lento: meglio in ritardo che nero
+      if (P.t >= g.t1) return;
     }
   } catch (e) { console.warn("anteprima", e); }
 }
@@ -565,29 +566,34 @@ async function play(i) {
   const src = P.actx.createBufferSource(); src.buffer = reel.audio || slice(S.audio, reel.a, reel.b, 0.005); src.connect(P.actx.destination);
   P.src = src; P.t0 = P.actx.currentTime + 0.05 - startAt; src.start(P.actx.currentTime + 0.05, startAt); P.playing = true;
   src.onended = () => { if (P.src === src && P.playing) { P.t = 0; play(i); } }; // in loop, come nell'app
-  let shown = null, okAt = performance.now(); const dec = new Map();
+  let shown = null, okAt = performance.now(), shownKey = "", miss = 0, hand = byHand; const dec = new Map(); // hand: solo per questa riproduzione
   const loop = () => {
     if (!P.playing || P.i !== i) return;
     // l'audio è l'orologio; tolgo la latenza dell'uscita così immagine e suono coincidono
     P.t = Math.max(0, P.actx.currentTime - P.t0 - (P.actx.outputLatency || 0));
     const p = at(reel, P.t), k = reel.segs.indexOf(p.seg);
-    if (byHand) {
+    if (hand ||= byHand) {
       decodeSeg(reel, k, run, dec); decodeSeg(reel, k + 1, run, dec);
-      shown = dec.get(k) || shown;
+      shown = dec.get(k) || dec.last || shown;
       drawFrame(pg._ctx, reel, P.t, shown, shown?.videoWidth || shown?.width, shown?.videoHeight || shown?.height); pg._live = true;
       P.raf = requestAnimationFrame(loop); return;
     }
     const vv = slotVideo(reel, k);
     if (k + 1 < reel.segs.length) slotVideo(reel, k + 1); // il prossimo pezzo si prepara in anticipo
-    dropSlots(new Set([reel.id + ":" + k, reel.id + ":" + (k + 1)]));
+    dropSlots(new Set([reel.id + ":" + k, reel.id + ":" + (k + 1), shownKey])); // quello mostrato resta finché il nuovo non è pronto: niente lampi neri sui tagli
+    if (shown && shownKey !== reel.id + ":" + k) shown.pause?.();
     if (vv.paused) { vv.playbackRate = p.seg.speed; vv.play().catch((e) => { if (e.name === "NotAllowedError") byHand = true; }); }
     // tiene il video agganciato all'audio: piccole correzioni di velocità, salto solo se è molto indietro
     const drift = vv.currentTime - p.src;
     if (Math.abs(drift) > 0.25 && !vv.seeking) vv.currentTime = p.src;
     else vv.playbackRate = p.seg.speed * (1 - Math.max(-0.08, Math.min(0.08, drift * 1.5)));
-    if (vv.readyState >= 2 && !vv.seeking) { shown = vv; okAt = performance.now(); }
-    else if (performance.now() - okAt > 500) { byHand = true; dropSlots(new Set()); shown = null; }
-    drawFrame(pg._ctx, reel, P.t, shown, shown?.videoWidth, shown?.videoHeight); pg._live = true;
+    if (vv.readyState >= 2 && !vv.seeking) { shown = vv; shownKey = reel.id + ":" + k; okAt = performance.now(); miss = 0; }
+    else if (++miss > (shown ? 20 : 4) && performance.now() - okAt > 700) { // manca da tanti giri, non solo da un giro lento
+      hand = true; let keep = null;
+      if (shown?.videoWidth) { keep = document.createElement("canvas"); keep.width = 540; keep.height = Math.round(540 * shown.videoHeight / shown.videoWidth); keep.getContext("2d").drawImage(shown, 0, 0, keep.width, keep.height); }
+      dropSlots(new Set()); shown = keep;
+    }
+    drawFrame(pg._ctx, reel, P.t, shown, shown?.videoWidth || shown?.width, shown?.videoHeight || shown?.height); pg._live = true;
     P.raf = requestAnimationFrame(loop);
   };
   loop();

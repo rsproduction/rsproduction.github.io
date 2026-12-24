@@ -69,8 +69,8 @@ async function call(path, { method = "GET", json, form, idem } = {}) {
 }
 
 export async function connect(t) {
-  // copiando può arrivare altro testo attorno (spazi, a capo, «Bearer», virgolette): tengo solo il token
-  t = (t || "").replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "").match(/mrm_[\x21-\x7e]+/)?.[0].replace(/["'`,;]+$/, "") || "";
+  // copiando può arrivare altro testo attorno («Bearer», virgolette, parole dopo): il token finisce al primo spazio, virgoletta o parentesi
+  t = (t || "").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").match(/mrm_[^\s"'`,;()<>[\]{}\u0080-\uFFFF]+/)?.[0] || "";
   if (!t.startsWith("mrm_")) throw new Fail("Non sembra un token di Marimar: deve iniziare con mrm_.");
   M.token = t;
   try { await refresh(); } catch (e) { M.token = null; throw e; }

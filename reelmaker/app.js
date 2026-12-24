@@ -7,6 +7,7 @@ import { STYLES, W, H, drawFrame, drawSample, loadFonts, wordAt, styleOf, styleN
 import { loadFontList, FONTS, preset, COUNT, CATS, EMOJI, ensureFont } from "./textlib.js";
 import { exportReel, support, frames, frameAt, forget as forgetSinks } from "./export.js";
 import { M, QUANDO, NET_NAME, connect, forget as forgetMarimar, refresh, label, send, setCode } from "./marimar.js";
+import * as J from "./jobs.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -23,9 +24,9 @@ const toast = (t, ms = 2600) => { const el = $("#toast"); el.textContent = t; el
 const fail = (e, fallback) => { if (e?.name !== "AbortError") toast(e?.message || fallback, 5000); };
 
 /** Avviso come quelli di iOS: restituisce true se si conferma. */
-function ask(text, yes) {
+function ask(text, yes, no = "Annulla") {
   return new Promise((ok) => {
-    $("#askText").textContent = text; $("#askYes").textContent = yes; $("#ask").showModal();
+    $("#askText").textContent = text; $("#askYes").textContent = yes; $("#askNo").textContent = no; $("#ask").showModal();
     $("#askYes").onclick = () => { $("#ask").close(); ok(true); };
     $("#askNo").onclick = () => { $("#ask").close(); ok(false); };
   });
@@ -33,10 +34,9 @@ function ask(text, yes) {
 
 // ── stato
 const S = { mode: "video", file: null, info: null, part: [0, 0], clips: [], clipInfo: [], song: null, songFromVideo: false, audio: null, an: null, words: [], heard: null, reels: [], blobs: new Map(), poster: null,
-  style: localStorage.getItem("rm_stile") ?? "urban", mine: false,
-  font: JSON.parse(localStorage.getItem("rm_font") || "null"),
+  style: null, mine: false, // null = «Tutti diversi»: ogni Reel ha il suo stile
+  font: null,
   opts: { count: 6, maxDur: 15, intensity: 0.7, beatSync: true, reduceFlashes: false, emoji: false, ...JSON.parse(localStorage.getItem("rm_regolazioni") || "{}") } };
-if (S.style === "null") S.style = null;
 const saveOpts = () => localStorage.setItem("rm_regolazioni", JSON.stringify(S.opts));
 const master = () => ({ mode: S.mode, dur: S.audio.duration, an: S.an, words: S.words, clips: S.mode === "video" ? [{ duration: S.info.duration }] : S.clipInfo, partStart: S.part[0], style: S.style, font: S.font, opts: S.opts });
 const files = () => (S.mode === "video" ? [S.file] : S.mode === "aura" ? [...AU.clips.map((c) => c.file), AU.A.file] : S.clips);
@@ -98,7 +98,7 @@ async function init() {
   if (fromLink) history.replaceState(null, "", location.pathname);
   if (fromLink && fromLink.toUpperCase() !== code) { try { await enter(fromLink); } catch (e) { $("#gateCode").value = fromLink; $("#gateErr").textContent = e.message; return show("gate"); } }
   if (!code) return show("gate");
-  setCode(code); goHome();
+  setCode(code); goHome(); J.sweep().catch(() => {});
   // ricontrollo in silenzio: se Riccardo ha bloccato il codice, si torna alla porta
   if (code !== "PROVA") fetch(FN + "entra", { method: "POST", headers: { ...FN_HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ code }) })
     .then((r) => { if (r.status === 401) { localStorage.removeItem("rm_code"); code = null; show("gate"); $("#gateErr").textContent = "Il tuo codice non è più attivo."; } }).catch(() => {});
@@ -106,7 +106,7 @@ async function init() {
 
 // ── 1. HOME
 async function goHome() {
-  show("home"); homeLoading(false);
+  show("home"); homeLoading(false); jobsCard();
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   $("#installHint").hidden = standalone;
   $("#installHint").innerHTML = IOS ? "Per averla come un'app: Condividi → Aggiungi alla schermata Home" : "Per averla come un'app: menu ⋮ → Installa app";
@@ -229,7 +229,11 @@ $("#monta").onclick = async () => {
 };
 
 // ── 2. IL TESTO E LO STILE
+let setupKey = "";
 function openSetup() {
+  // il testo e lo stile valgono per questo audio: con un video o una canzone diversi si riparte puliti (prima restavano le parole del lavoro di prima)
+  const f = S.mode === "video" ? S.file : S.song, key = [S.mode, f.name, f.size, ...S.part].join("|");
+  if (key !== setupKey) { setupKey = key; $("#paste").value = ""; S.mine = false; S.style = null; S.font = null; }
   show("setup"); setMine(S.mine);
   $("#autoTxt").textContent = S.mode === "montaggio" ? "Ascolto la canzone e scrivo ogni parola a tempo. Poi puoi correggerla." : "Ascolto il video e scrivo ogni parola a tempo. Poi puoi correggerla.";
   renderStyles(); renderOpts(); startPreviews();
@@ -247,17 +251,17 @@ $("#typingDone").onclick = () => $("#paste").blur();
 
 const previews = []; let prevRaf = 0, prevT0 = 0;
 function renderStyles() {
-  const list = [[null, "Sorprendimi"], ...Object.entries(STYLES).map(([k, s]) => [k, s.name])];
+  const list = [[null, "Tutti diversi"], ...Object.entries(STYLES).map(([k, s]) => [k, s.name])];
   if (S.style && !STYLES[S.style]) list.splice(1, 0, [S.style, styleName(S.style)]);
   $("#styles").innerHTML = list.map(([k, n]) => `<button class="scard ${k === S.style ? "on" : ""}" data-s="${k ?? ""}"><canvas width="224" height="380"></canvas><span>${esc(S.font && k === S.style ? S.font[0] : n)}</span></button>`).join("")
     + `<button class="scard all" id="openLib"><span class="allbox">2000 STILI<br/>2647 FONT</span><span>Tutti gli stili</span></button>`;
-  $("#openLib").onclick = () => openLib({ style: S.style, font: S.font }, (st, f) => { S.style = st; S.font = f; localStorage.setItem("rm_stile", String(st)); localStorage.setItem("rm_font", JSON.stringify(f)); renderStyles(); startPreviews(); });
+  $("#openLib").onclick = () => openLib({ style: S.style, font: S.font }, (st, f) => { S.style = st; S.font = f; renderStyles(); startPreviews(); });
   previews.length = 0;
   document.querySelectorAll("#styles .scard:not(.all)").forEach((b, i) => {
     const c = b.querySelector("canvas").getContext("2d"); c.setTransform(224 / W, 0, 0, 380 / H, 0, 0);
     previews.push({ c, style: b.dataset.s || null, font: b.dataset.s && b.dataset.s === S.style ? S.font : null });
     if (b.dataset.s) fontsFor(b.dataset.s, b.dataset.s === S.style ? S.font : null);
-    b.onclick = () => { if ((b.dataset.s || null) !== S.style) { S.font = null; localStorage.setItem("rm_font", "null"); } S.style = b.dataset.s || null; localStorage.setItem("rm_stile", String(S.style)); document.querySelectorAll("#styles .scard").forEach((x) => x.classList.toggle("on", x === b)); };
+    b.onclick = () => { if ((b.dataset.s || null) !== S.style) S.font = null; S.style = b.dataset.s || null; document.querySelectorAll("#styles .scard").forEach((x) => x.classList.toggle("on", x === b)); };
   });
 }
 function startPreviews() {
@@ -265,7 +269,10 @@ function startPreviews() {
   const keys = Object.keys(STYLES);
   const loop = () => {
     const e = (performance.now() - prevT0) / 1000, k = Math.floor(e / 2.4), t = e % 2.4;
-    for (const p of previews) drawSample(p.c, p.style || keys[k % keys.length], t, S.poster, p.font); // Sorprendimi: gira tra gli stili
+    for (const p of previews) { // solo le schede che si vedono: disegnarle tutte scalda il telefono
+      const b = p.c.canvas.getBoundingClientRect(); if (b.right < 0 || b.left > innerWidth || b.bottom < 0 || b.top > innerHeight) continue;
+      drawSample(p.c, p.style || keys[k % keys.length], t, S.poster, p.font); // Tutti diversi: gira tra gli stili
+    }
     prevRaf = requestAnimationFrame(loop);
   };
   document.fonts.ready.then(loop);
@@ -294,13 +301,16 @@ $("#crea").onclick = async () => {
   const text = $("#paste").value.trim();
   if (S.mine && !text) return toast("Incolla prima il testo, oppure scegli «Trascrivi tu».");
   try {
-    let heardOk = null, noVoice = false; step("ascoltavo la voce");
-    try { heardOk = await heard(); }
+    let heardOk = null, noVoice = null; step("ascoltavo la voce");
+    for (;;) try { heardOk = await heard(); break; }
     catch (e) {
       work.off();
       if (e.name === "AbortError") { step(null); return startPreviews(); }
-      if (e.name === "NoVoice") noVoice = true; // sul telefono creo lo stesso, subito
-      else if (!S.mine) { if (!(await ask(e.message + " Creo i Reel senza testo?", "Crea senza testo"))) { step(null); return startPreviews(); } }
+      if (e.name === "NoVoice") { // sul telefono: se può andare meglio propongo di riprovare, se no creo lo stesso
+        if (e.retry && (await ask(e.message + " Riprovo?", "Riprova", S.mine ? "Continua con tempi stimati" : "Crea senza testo"))) continue;
+        noVoice = e.message;
+      } else if (!S.mine) { if (!(await ask(e.message + " Creo i Reel senza testo?", "Crea senza testo"))) { step(null); return startPreviews(); } }
+      break;
     }
     S.words = S.mine ? (heardOk && align(text, heardOk, S.audio.duration)) || estimate(text, S.an) : heardOk || [];
     // il testo sentito resta scritto in «Lo incollo io»: se ci sono parole sbagliate le correggi lì (o toccando la parola nel Reel) e ricrei
@@ -311,63 +321,114 @@ $("#crea").onclick = async () => {
       $("#paste").value = out; setMine(true); fixHint = true;
     }
     work.on("Creo i Reel"); work.set(0.5); step("creavo i Reel");
-    await loadFonts(); await fontsFor(S.style || "urban", S.font).catch(() => {});
+    await loadFonts();
     S.reels = makeReels(master(), S.opts.count); S.blobs.clear();
+    await Promise.all(S.reels.map((r) => fontsFor(r.style, r.font).catch(() => {}))); // ogni Reel ha il suo font
     count("generati", S.reels.length);
-    work.set(1); work.off(); openResults();
-    if (fixHint) toast("Parole sbagliate? Tocca «Testo»: cambi tutto, una frase o una parola, e me lo ricordo.", 6000);
-    else if (noVoice && !S.mine) toast("Reel creati senza testo: la voce online non è ancora attiva. Tocca «Testo» e incolla le parole.", 8000);
+    work.set(1); work.off(); openResults(); startJob();
+    const nd = fixHint ? (S.words || []).filter((w) => w.d).length : 0;
+    if (nd) toast(`${nd === 1 ? "1 parola dubbia" : nd + " parole dubbie"} da controllare: tocca «Testo», ${nd === 1 ? "è" : "sono"} in arancione.`, 7000);
+    else if (fixHint) toast("Parole sbagliate? Tocca «Testo»: cambi tutto, una frase o una parola, e me lo ricordo.", 6000);
+    else if (noVoice) toast(noVoice + (S.mine ? " I tempi delle parole sono stimati: possono non seguire la voce." : " Reel creati senza testo: tocca «Testo» e incolla le parole."), 8000);
     setTimeout(() => step(null), 6000); // anche l'anteprima è partita
   } catch (e) { step(null); work.off(); fail(e, "Qualcosa non va."); startPreviews(); }
 };
 
 /** Parole sentite nell'audio (Whisper nel telefono). Una volta sola per pezzo. */
 let worker = null;
-/** Voce intelligente online: Whisper large-v3 sul server (Groq). Se non risponde, uso il modello nel telefono. */
-async function cloudReady() {
-  if (!code || (LOCAL && code === "PROVA" && !localStorage.getItem("rm_cloud_test"))) return false;
-  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
-  // richiesta vuota: se la voce online è attiva risponde 400 («Audio vuoto»). Così non carico megabyte per niente.
-  try { return (await fetch(FN + "trascrivi", { method: "POST", signal: ctl.signal, headers: { ...FN_HEADERS, "x-reel-code": code } })).status === 400; }
-  catch { return false; } finally { clearTimeout(tm); }
+/** Voce intelligente online: Whisper large-v3 sul server (Groq). Se non risponde, sul computer uso il modello nella pagina. */
+// perché la voce online non ha trascritto: [messaggio, ha senso riprovare]
+const WHY = {
+  off: ["La voce online non è ancora attiva.", false],
+  code: ["Il tuo codice REEL MAKER non è più attivo: chiedi a Riccardo.", false],
+  busy: ["La voce online è occupata o ha un problema.", true],
+  net: ["Non riesco a usare la voce online: la rete è assente o troppo lenta.", true],
+  empty: ["Non ho sentito parole in questo pezzo.", false],
+};
+const stopped = () => new DOMException("Annullato", "AbortError");
+/** fetch con un tempo massimo, che si ferma anche con «Annulla». */
+async function cloudFetch(init, ms, sig, read) {
+  if (sig.aborted) throw stopped();
+  const ctl = new AbortController(), stop = () => ctl.abort(), tm = setTimeout(stop, ms); sig.addEventListener("abort", stop, { once: true });
+  try { return await read(await fetch(FN + "trascrivi", { method: "POST", signal: ctl.signal, ...init, headers: { ...FN_HEADERS, "x-reel-code": code, ...init.headers } })); }
+  catch (e) { if (sig.aborted) throw stopped(); return { why: "net" }; }
+  finally { clearTimeout(tm); sig.removeEventListener("abort", stop); }
 }
-async function cloudHeard(a16) {
+/** Il motivo di una risposta non riuscita del server (chiave di WHY). */
+async function whyNot(r) {
+  if (r.status === 401) return "code";
+  if (r.status === 404 || (r.status === 503 && (await r.json().catch(() => ({}))).error === "no_key")) return "off";
+  return "busy";
+}
+/** Se la voce online è pronta restituisce null, se no il motivo (chiave di WHY). */
+async function cloudReady(sig) {
+  if (!code || (LOCAL && code === "PROVA" && !localStorage.getItem("rm_cloud_test"))) return "off";
+  // richiesta vuota: se la voce online è attiva risponde 400 («Audio vuoto»). Così non carico megabyte per niente.
+  const { why } = await cloudFetch({}, 8000, sig, async (r) => ({ why: r.status === 400 ? null : await whyNot(r) }));
+  return why;
+}
+/** Divide l'audio (16 kHz) in pezzi di circa 2 minuti, tagliando nel punto più silenzioso: ogni invio resta piccolo. */
+function pieces(a16, sr = 16000, max = 120, look = 15) {
+  const out = []; let from = 0;
+  while (a16.length - from > (max + 30) * sr) {
+    const win = Math.round(sr * 0.3), hop = Math.round(sr * 0.1), end = from + max * sr; let cut = end, low = Infinity;
+    for (let p = end - look * sr; p + win <= end; p += hop) { let e = 0; for (let i = p; i < p + win; i++) e += a16[i] * a16[i]; if (e < low) { low = e; cut = p + (win >> 1); } }
+    out.push([from, cut]); from = cut;
+  }
+  out.push([from, a16.length]); return out;
+}
+/** Trascrive online. Restituisce { words } oppure { why }. */
+async function cloudHeard(a16, sig) {
+  const lang = { italian: "it", neapolitan: "it", english: "en", spanish: "es", french: "fr" }[$("#lang").value] || "";
+  const vocab = [...new Set(dict().map(([, to]) => to))].slice(0, 40).join(", ");
+  const prompt = ($("#lang").value === "neapolitan" ? "Rap in napoletano. " : "") + (vocab ? "Nomi e parole: " + vocab + "." : "");
+  const P = pieces(a16), all = [];
+  for (const [k, [from, to]] of P.entries()) {
+    const t0 = performance.now(), est = (to - from) / 16000 / 30 + 4;
+    const timer = setInterval(() => work.set(0.2 + 0.75 * (k + 1 - Math.exp(-((performance.now() - t0) / 1000) / est)) / P.length), 300);
+    try {
+      // 90 secondi per ogni pezzo (al massimo ~4,8 MB), non per tutto l'audio
+      const r = await cloudFetch({ body: wav16(a16.subarray(from, to)), headers: { "Content-Type": "audio/wav", "x-lang": lang, "x-prompt": encodeURIComponent(prompt) } }, 90000, sig,
+        async (r) => (r.ok ? await r.json() : { why: await whyNot(r) }));
+      if (r.why) return { why: r.why };
+      const off = from / 16000, starts = new Set((r.segs || []).map((t) => t.toFixed(2)));
+      for (const w of r.words || []) { const t = clean(w.w); if (t) all.push({ w: t, s: w.s + off, e: Math.max(w.e, w.s + 0.08) + off, ...(starts.has((+w.s).toFixed(2)) ? { ls: true } : {}), ...(w.d ? { d: true, alt: w.alt } : {}) }); } // d = parola dubbia: il secondo ascolto sente altro
+    } finally { clearInterval(timer); }
+  }
+  return all.length ? { words: all } : { why: "empty" };
+}
+/** Audio mono 16 kHz in un file WAV. */
+function wav16(a16) {
   const n = a16.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
   str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
   for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, a16[i])) * 32767, true);
-  const lang = { italian: "it", neapolitan: "it", english: "en", spanish: "es", french: "fr" }[$("#lang").value] || "";
-  const vocab = [...new Set(dict().map(([, to]) => to))].slice(0, 40).join(", ");
-  const prompt = ($("#lang").value === "neapolitan" ? "Rap in napoletano. " : "") + (vocab ? "Nomi e parole: " + vocab + "." : "");
-  const ctl = new AbortController(), stop = () => ctl.abort(), tm = setTimeout(stop, 90000); abort.signal.addEventListener("abort", stop, { once: true });
-  try {
-    const r = await fetch(FN + "trascrivi", { method: "POST", signal: ctl.signal, body: buf,
-      headers: { ...FN_HEADERS, "Content-Type": "audio/wav", "x-reel-code": code, "x-lang": lang, "x-prompt": encodeURIComponent(prompt) } });
-    if (!r.ok) return null;
-    const { words, segs } = await r.json(); if (!words?.length) return null;
-    const starts = new Set((segs || []).map((t) => t.toFixed(2)));
-    return words.map((w) => ({ w: clean(w.w), s: w.s, e: Math.max(w.e, w.s + 0.08), ...(starts.has((+w.s).toFixed(2)) ? { ls: true } : {}) })).filter((w) => w.w);
-  } catch (e) { if (abort.signal.aborted) throw new DOMException("Annullato", "AbortError"); return null; }
-  finally { clearTimeout(tm); }
+  return buf;
 }
 
 async function heard() {
   if (S.heard) return S.heard;
   work.on("Ascolto", S.mode === "montaggio" ? "Scrivo le parole della canzone." : "Scrivo le parole del video.");
-  if (await cloudReady()) {
+  const sig = abort.signal; // «Annulla» vale per tutto l'ascolto, anche mentre controllo la voce online
+  let why = await cloudReady(sig);
+  if (!why) {
     work.set(0.2, "Ascolto", "Con la voce intelligente: capisce anche il rap e il napoletano.");
-    const t0 = performance.now(), est = (S.audio.duration / 30) + 4, timer = setInterval(() => work.set(0.2 + 0.75 * (1 - Math.exp(-((performance.now() - t0) / 1000) / est))), 300);
-    const w = await cloudHeard(await to16k(S.audio)).finally(() => clearInterval(timer));
-    if (w) { work.off(); S.heard = applyDict(w); return S.heard; }
+    const r = await cloudHeard(await to16k(S.audio), sig);
+    if (sig.aborted) throw stopped();
+    if (r.words) { work.off(); S.heard = applyDict(r.words); return S.heard; }
+    why = r.why;
   }
-  if (abort.signal.aborted) throw new DOMException("Annullato", "AbortError");
   // telefono: MAI il modello voce nella pagina. Occupa troppa memoria e Safari chiude tutto (e il testo veniva sbagliato).
-  if (PHONE) { work.off(); throw Object.assign(new Error("La voce online non risponde."), { name: "NoVoice" }); }
-  const phone = false, level = 0; // sul computer: modello small
+  if (PHONE) { work.off(); throw Object.assign(new Error(WHY[why][0]), { name: "NoVoice", retry: WHY[why][1] }); }
   const audio = await to16k(S.audio);
   const webgpu = !!(navigator.gpu && (await navigator.gpu.requestAdapter().catch(() => null)));
   worker ||= new Worker(new URL("./asr-worker.js", import.meta.url), { type: "module" });
-  const fl = {}, sig = abort.signal;
+  if (sig.aborted) throw stopped();
+  // computer: parto dal modello small. Se l'ultima volta la pagina si è chiusa mentre ascoltava (memoria finita), scendo di un modello e lo ricordo
+  const phone = false, tried = localStorage.getItem("rm_asr_try"); let level = +(localStorage.getItem("rm_asr_level") || 0);
+  if (tried != null) { level = Math.min(2, +tried + 1); localStorage.setItem("rm_asr_level", level); }
+  localStorage.setItem("rm_asr_try", level);
+  const fl = {};
   const out = await new Promise((resolve, reject) => {
     let timer = null;
     sig.addEventListener("abort", () => { clearInterval(timer); worker?.terminate(); worker = null; reject(new DOMException("Annullato", "AbortError")); }, { once: true });
@@ -385,7 +446,7 @@ async function heard() {
     // napoletano: il modello voce non ha il dialetto, ascolta come italiano (la lingua più vicina); poi correggi tu nel testo
     const lang = $("#lang").value === "neapolitan" ? "italian" : $("#lang").value || null;
     worker.postMessage({ audio, language: lang, webgpu, phone, level }, [audio.buffer]);
-  });
+  }).finally(() => localStorage.removeItem("rm_asr_try"));
   work.off();
   S.heard = applyDict(fromWhisper(out)); // nomi e parole che hai già corretto, scritti giusti
   return S.heard;
@@ -434,19 +495,19 @@ function openResults(focus = 0) {
     const i = +pg.dataset.i, cv = pg.querySelector("canvas"), ctx = cv.getContext("2d"); ctx.setTransform(720 / W, 0, 0, 1280 / H, 0, 0);
     pg._ctx = ctx;
     cv.onclick = (e) => {
-      const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) / r.height, reel = S.reels[i];
-      const wi = P.i === i ? wordAt(reel, P.t, y) : null;
+      const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, reel = S.reels[i];
+      const wi = P.i === i ? wordAt(reel, P.t, x, y) : null;
       if (wi != null) { pause(true); return openWord(i, wi); }
       P.i === i && P.playing ? pause(true) : play(i);
     };
     pg.querySelector('[data-a="style"]')?.addEventListener("click", () => openStyleSheet(i));
     pg.querySelector('[data-a="text"]')?.addEventListener("click", () => { pause(true); openText(i); });
-    pg.querySelector('[data-a="regen"]').onclick = () => { const o = S.reels[i], r = o.aura != null ? makeAura(AU.A, AU.clips, AU.songData, o.variant + 3, o.n) : regenerate(master(), o); S.reels[i] = r; count("generati", 1); refreshPage(i); play(i); };
+    pg.querySelector('[data-a="regen"]').onclick = async () => { const o = S.reels[i], r = o.aura != null ? makeAura(AU.A, AU.clips, AU.songData, o.variant + 3, o.n) : regenerate(master(), o, S.reels); await fontsFor(r.style, r.font).catch(() => {}); if (S.reels[i] !== o) return; S.reels[i] = r; count("generati", 1); refreshPage(i); play(i); };
     pg.querySelector('[data-a="save"]').onclick = () => { pause(true); saveReels([S.reels[i]]); };
     still(i);
   });
   io?.disconnect();
-  io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting && e.intersectionRatio > 0.6) play(+e.target.dataset.i); }, { root: $("#pager"), threshold: [0.6] });
+  io = new IntersectionObserver((es) => { if (document.querySelector("dialog[open]")) return; /* con un pannello aperto non parte niente sotto */ for (const e of es) if (e.isIntersecting && e.intersectionRatio > 0.6) play(+e.target.dataset.i); }, { root: $("#pager"), threshold: [0.6] });
   document.querySelectorAll(".page").forEach((p) => io.observe(p));
   $("#pager").scrollTop = focus * $("#pager").clientHeight;
 }
@@ -455,15 +516,20 @@ function refreshPage(i) {
   const r = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
   pg.querySelector(".t").textContent = r.title || "Reel " + r.n;
   pg.querySelector(".m").textContent = meta(r);
+  saveSoon(); // ogni modifica passa di qui
 }
 /** Primo fotogramma con testo, finché la pagina non è quella attiva. Uno alla volta: ogni video aperto pesa. */
 let stillQ = Promise.resolve();
 const still = (i) => (stillQ = stillQ.then(() => drawStill(i)).catch(() => {}));
 function trimVideos(keep) { if (PHONE) for (const [c, v] of videos) if (c !== keep) { v.pause(); v.removeAttribute("src"); v.load(); videos.delete(c); } }
+const sheetClosed = () => new Promise((ok) => ($("#wordSheet").open ? $("#wordSheet").addEventListener("close", ok, { once: true }) : ok()));
 async function drawStill(i) {
+  await sheetClosed(); // il pannello parola usa gli stessi video: mentre è aperto aspetto
   const reel = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
+  const live = () => P.i === i && pg._live; if (live()) return; // pagina attiva già disegnata dall'anteprima o dal pannello: non la tocco, anche in pausa
   const t = (reel.words.find((w) => w.key)?.s ?? reel.words[0]?.s ?? 0.8) + 0.25, p = at(reel, t); trimVideos(p.clip); const v = videoFor(p.clip);
-  await seek(v, Math.max(0, p.src)); if (P.i === i && P.playing) return;
+  await seek(v, Math.max(0, p.src)); if (live()) return;
+  if ($("#wordSheet").open) return drawStill(i); // aperto nel frattempo: il video è già su un altro punto, rifaccio dopo
   if (v.readyState >= 2) return drawFrame(pg._ctx, reel, t, v, v.videoWidth, v.videoHeight);
   const c = await frameAt(files()[p.clip], p.src).catch(() => null); if (!live()) drawFrame(pg._ctx, reel, t, c, c?.width, c?.height);
 }
@@ -484,10 +550,10 @@ async function decodeSeg(reel, k, run, dec) {
 }
 
 // anteprima: video muti + audio del Reel da Web Audio, sincronizzati sull'orologio dell'audio
-const P = { i: -1, actx: null, src: null, t0: 0, t: 0, playing: false, raf: 0 };
+const P = { i: -1, actx: null, src: null, t0: 0, t: 0, playing: false, raf: 0, run: 0 };
 async function play(i) {
   if (current !== "results") return;
-  stopPlayer(false);
+  stopPlayer(false); const run = P.run; // se nel frattempo si mette in pausa (o si apre un pannello) non parto più
   P.i = i; const reel = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
   pg.querySelector(".paused").hidden = true;
   P.actx ||= new (window.AudioContext || window.webkitAudioContext)();
@@ -495,11 +561,10 @@ async function play(i) {
   const first = at(reel, P.t >= reel.dur - 0.1 ? 0 : P.t);
   const startAt = P.t >= reel.dur - 0.1 ? 0 : P.t;
   const v = slotVideo(reel, reel.segs.indexOf(first.seg)); await seek(v, Math.max(0, first.src));
-  if (P.i !== i) return;
+  if (P.run !== run) return;
   const src = P.actx.createBufferSource(); src.buffer = reel.audio || slice(S.audio, reel.a, reel.b, 0.005); src.connect(P.actx.destination);
   P.src = src; P.t0 = P.actx.currentTime + 0.05 - startAt; src.start(P.actx.currentTime + 0.05, startAt); P.playing = true;
   src.onended = () => { if (P.src === src && P.playing) { P.t = 0; play(i); } }; // in loop, come nell'app
-  const run = (P.run = (P.run || 0) + 1); // riproduzione nuova: quella di prima smette di decodificare
   let shown = null, okAt = performance.now(); const dec = new Map();
   const loop = () => {
     if (!P.playing || P.i !== i) return;
@@ -522,7 +587,7 @@ async function play(i) {
     else vv.playbackRate = p.seg.speed * (1 - Math.max(-0.08, Math.min(0.08, drift * 1.5)));
     if (vv.readyState >= 2 && !vv.seeking) { shown = vv; okAt = performance.now(); }
     else if (performance.now() - okAt > 500) { byHand = true; dropSlots(new Set()); shown = null; }
-    drawFrame(pg._ctx, reel, P.t, shown, shown?.videoWidth, shown?.videoHeight);
+    drawFrame(pg._ctx, reel, P.t, shown, shown?.videoWidth, shown?.videoHeight); pg._live = true;
     P.raf = requestAnimationFrame(loop);
   };
   loop();
@@ -532,13 +597,107 @@ function pause(showIcon) {
   const pg = document.querySelector(`.page[data-i="${P.i}"]`); if (pg && showIcon) pg.querySelector(".paused").hidden = false;
 }
 function stopPlayer(reset = true) {
-  P.playing = false; cancelAnimationFrame(P.raf);
+  P.run++; P.playing = false; cancelAnimationFrame(P.raf);
   try { P.src?.stop(); } catch {} P.src = null;
   for (const v of videos.values()) v.pause(); dropSlots(new Set());
   if (reset) { P.i = -1; P.t = 0; }
 }
 $("#pager").addEventListener("scroll", () => { if (P.playing) { /* la pagina nuova parte da sola */ } }, { passive: true });
-$("#resClose").onclick = async () => { if (await ask("Tornare all'inizio? I Reel non salvati si perdono.", "Torna all'inizio")) { S.reels = []; S.blobs.clear(); goHome(); } };
+$("#resClose").onclick = async () => {
+  pause(false);
+  if (!(await jobSaved()) && !(await ask(S.job?.saved ? "Non sono riuscito a salvare le ultime modifiche. Se torni all'inizio le perdi." : "Non sono riuscito a salvare questo lavoro. Se torni all'inizio lo perdi.", "Torna all'inizio"))) return;
+  if (S.job && !S.job.failed) toast("Lavoro salvato in «I miei lavori» ✓");
+  S.job = null; S.reels = []; S.blobs.clear(); goHome();
+};
+
+// ── I MIEI LAVORI: si salvano da soli appena creati e a ogni modifica
+let saveQ = Promise.resolve(), saveTm = 0;
+const pure = (r) => { const { audio, ...x } = r; return x; }; // l'audio degli AURA EDITS lo ricreo alla riapertura
+function sources() { return S.mode === "video" ? [S.file] : S.mode === "aura" ? [...files(), AU.song] : [...S.clips, S.song]; }
+/** Fotografia del lavoro adesso: da qui in poi le modifiche nuove non la toccano. */
+function snap() {
+  const n = S.reels.length, name = (S.mode === "video" ? S.file : S.mode === "aura" ? AU.song : S.song).name || "";
+  const cv = document.querySelector('.page[data-i="0"] canvas');
+  if (cv) try { const c = document.createElement("canvas"); c.width = 108; c.height = 192; c.getContext("2d").drawImage(cv, 0, 0, 108, 192); S.job.thumb = c.toDataURL("image/jpeg", 0.7); } catch {}
+  return { row: { mode: S.mode, n, title: (S.mode !== "aura" && S.reels.find((r) => r.title)?.title) || name.replace(/\.[^.]+$/, "") || "Lavoro" }, blobs: new Map(S.blobs),
+    data: structuredClone({ mode: S.mode, part: S.part, info: S.info, clipInfo: S.clipInfo, songFromVideo: S.mode === "aura" ? AU.songFromVideo : S.songFromVideo, words: S.words, an: S.mode === "aura" ? AU.songData.an : S.an,
+      aura: S.mode === "aura" ? { A: AU.A.info, clips: AU.clips.map((c) => c.info) } : null, reels: S.reels.map(pure) }) };
+}
+function startJob() {
+  const job = (S.job = J.newJob()), src = sources();
+  saveQ = saveQ.then(async () => {
+    try { await J.putSources(job, src); await Promise.race([stillQ, new Promise((ok) => setTimeout(ok, 4000))]); job.ready = true; }
+    catch (e) { await jobFailed(job, e); }
+  });
+  saveNow();
+}
+async function jobFailed(job, e) {
+  console.warn("salvataggio non riuscito", e); job.failed = true;
+  if (!job.ready) await J.remove(job.id).catch(() => {}); // copia a metà: libero lo spazio
+  toast(J.isFull(e) ? (job.saved ? "Spazio finito: le ultime modifiche non sono salvate." : "Spazio finito: questo lavoro non è salvato.") + " Elimina qualche lavoro vecchio da «I miei lavori»." : "Non riesco a salvare questo lavoro nel browser: salva i Reel nelle Foto prima di chiudere.", 8000);
+}
+function saveSoon() { if (S.job && !S.job.failed) { clearTimeout(saveTm); saveTm = setTimeout(saveNow, 900); } }
+function saveNow() {
+  clearTimeout(saveTm); const job = S.job; if (!job) return saveQ;
+  let shot = job.ready ? snap() : null; // pagina che si chiude o lavoro lasciato: conta com'è adesso
+  return (saveQ = saveQ.then(async () => {
+    if (!job.ready) return; if (!shot) { if (S.job !== job) return; shot = snap(); }
+    try { await J.putState(job, shot.data, shot.row, shot.blobs); job.failed = false; job.saved = true; } catch (e) { await jobFailed(job, e); }
+  }));
+}
+/** Aspetta che il lavoro aperto sia al sicuro. */
+async function jobSaved() {
+  const job = S.job; if (!job) return false; if (job.failed && !job.ready) return false;
+  const slow = setTimeout(() => { work.on("Salvo il lavoro", "Copio i video nella memoria del telefono: non chiudere."); work.set(0.6); $("#workStop").hidden = true; }, 400);
+  await saveNow(); clearTimeout(slow); if (!$("#working").hidden) work.off(); $("#workStop").hidden = false;
+  return !job.failed;
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && S.reels.length) saveNow(); });
+
+const mb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB");
+const MODE = { video: "Video", montaggio: "Montaggio", aura: "Aura edits" };
+const day = (t) => { const d = new Date(t), h = d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }), g = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return g === 0 ? `oggi ${h}` : g === 1 ? `ieri ${h}` : d.toLocaleDateString("it-IT", { day: "numeric", month: "short" }); };
+async function jobsCard() {
+  const L = await J.list().catch(() => []);
+  $("#jobsSub").textContent = L.length ? `${L.length === 1 ? "1 lavoro salvato" : L.length + " lavori salvati"} su questo dispositivo` : "Qui ritrovi tutto quello che crei";
+}
+$("#goJobs").onclick = async () => { await renderJobs(); $("#jobs").showModal(); };
+$("#jobsClose").onclick = () => $("#jobs").close();
+async function renderJobs() {
+  let L; try { L = await J.list(); } catch { $("#jobsList").innerHTML = `<p class="hint warn">Questo browser non permette di salvare i lavori (navigazione privata?).</p>`; return; }
+  $("#jobsList").innerHTML = L.length ? L.map((x) => `<div class="job"><button class="jopen" data-j="${x.id}">${x.thumb ? `<img src="${x.thumb}" alt="" />` : `<span class="noimg"></span>`}<span class="txt"><b>${esc(x.title)}</b><small>${MODE[x.mode]} · ${x.n} Reel</small><small>${day(x.when)} · ${mb(x.size)}</small></span></button>
+    <button class="jdel" data-j="${x.id}" aria-label="Elimina">${ico("x")}</button></div>`).join("") : `<p class="hint">Ancora niente. Crea un Reel: lo ritrovi qui, da solo.</p>`;
+  $("#jobsList").querySelectorAll(".jopen").forEach((b) => (b.onclick = () => openJob(b.dataset.j)));
+  $("#jobsList").querySelectorAll(".jdel").forEach((b) => (b.onclick = async () => {
+    const x = L.find((y) => y.id === b.dataset.j);
+    if (!(await ask(`Eliminare «${x.title}»? Non si può recuperare.`, "Elimina"))) return;
+    try { await J.remove(x.id); } catch (e) { fail(e, "Non riesco a eliminarlo."); } renderJobs(); jobsCard();
+  }));
+}
+async function openJob(id) {
+  $("#jobs").close(); work.on("Riapro il lavoro", "Ritrovi testi, stili e tagli come li avevi lasciati."); step("riaprivo un lavoro"); const sig = abort.signal;
+  try {
+    const { data: d, files: fs, blobs, job } = await J.load(id); work.set(0.2);
+    if (sig.aborted) throw stopped();
+    const song = d.mode === "video" ? null : fs[fs.length - 1];
+    const audio = d.mode === "video" ? await loadAudio(fs[0], d.part[0], d.part[1]) : await loadAudio(song); work.set(0.7);
+    let au = null;
+    if (d.mode === "aura") {
+      const A = { file: fs[fs.length - 2], info: d.aura.A }; A.audio = A.info.hasAudio ? await loadAudio(A.file, 0, Math.min(A.info.duration, 20)).catch(() => null) : null;
+      au = { A, clips: d.aura.clips.map((info, k) => ({ file: fs[k], info })), song, songFromVideo: d.songFromVideo, songData: { audio, an: d.an } };
+      for (const r of d.reels) r.audio = makeAura(A, au.clips, au.songData, r.variant, r.n).audio;
+    }
+    await loadFonts(); await Promise.all(d.reels.map((r) => fontsFor(r.style, r.font).catch(() => {}))); work.set(0.9);
+    if (sig.aborted) throw stopped();
+    forgetSinks(); resetVideos(); if (au) Object.assign(AU, au);
+    Object.assign(S, { mode: d.mode, part: d.part, info: d.info, words: d.words, an: d.an, audio, heard: null, reels: d.reels, blobs, job });
+    if (d.mode === "video") S.file = fs[0];
+    if (d.mode === "montaggio") Object.assign(S, { clips: fs.slice(0, -1), clipInfo: d.clipInfo, song, songFromVideo: d.songFromVideo });
+    S.poster = d.mode === "video" ? await grabPoster(S.file, S.part[0] + 1) : null;
+    work.set(1); work.off(); openResults();
+  } catch (e) { work.off(); fail(e, "Non riesco a riaprire questo lavoro."); }
+  step(null);
+}
 
 // ── AURA EDITS (come AuraSheet dell'app)
 $("#goAura").onclick = () => { AU.hint = false; auraUi(); $("#aura").showModal(); };
@@ -578,23 +737,24 @@ $("#auraGo").onclick = async () => {
     AU.songData = { audio: sa, an: analyse(sa) };
     S.mode = "aura"; S.audio = sa; S.blobs.clear(); forgetSinks(); resetVideos();
     S.reels = [0, 1, 2].map((v) => makeAura(AU.A, AU.clips, AU.songData, v, v + 1));
-    count("generati", 3); work.set(1); work.off(); openResults();
+    count("generati", 3); work.set(1); work.off(); openResults(); startJob();
   } catch (e) { work.off(); fail(e, "Non riesco a creare gli AURA EDITS."); }
 };
 
 // ── Cambia stile (di un Reel)
 let styleFor = 0;
+const asChosen = (r) => Object.assign(r, { auto: false, lay: null, y: null, pal: null }); // stile scelto a mano: come nella scheda, e «Rigenera» lo tiene
 function openStyleSheet(i) {
   pause(false); styleFor = i;
   $("#styleList").innerHTML = Object.entries(STYLES).map(([k, s]) => `<button class="scard ${S.reels[i].style === k ? "on" : ""}" data-s="${k}"><canvas width="224" height="380"></canvas><span>${esc(s.name)}</span></button>`).join("")
     + `<button class="scard all" id="openLib2"><span class="allbox">2000 STILI<br/>2647 FONT</span><span>Tutti gli stili</span></button>`;
-  $("#openLib2").onclick = () => { $("#styleSheet").close(); const r = S.reels[styleFor]; openLib({ style: r.style, font: r.font }, (st, f) => { r.style = st || "urban"; r.font = f; S.blobs.delete(r.id); fontsFor(r.style, r.font).then(() => { refreshPage(styleFor); play(styleFor); }); }); };
+  $("#openLib2").onclick = () => { $("#styleSheet").close(); const r = S.reels[styleFor]; openLib({ style: r.style, font: r.font }, (st, f) => { r.style = st || "urban"; r.font = f; asChosen(r); S.blobs.delete(r.id); fontsFor(r.style, r.font).then(() => { refreshPage(styleFor); play(styleFor); }); }); };
   document.querySelectorAll("#styleList .scard:not(.all)").forEach((b) => {
-    const c = b.querySelector("canvas").getContext("2d"); c.setTransform(224 / W, 0, 0, 380 / H, 0, 0); drawSample(c, b.dataset.s, 1.2, S.poster);
+    const c = b.querySelector("canvas").getContext("2d"); c.setTransform(224 / W, 0, 0, 380 / H, 0, 0); fontsFor(b.dataset.s).catch(() => {}).then(() => drawSample(c, b.dataset.s, 1.2, S.poster));
     b.onclick = () => {
-      const r = S.reels[styleFor]; r.style = b.dataset.s; r.font = null; S.blobs.delete(r.id);
+      const r = S.reels[styleFor]; r.style = b.dataset.s; r.font = null; asChosen(r); S.blobs.delete(r.id);
       document.querySelectorAll("#styleList .scard").forEach((x) => x.classList.toggle("on", x === b));
-      refreshPage(styleFor); play(styleFor);
+      const n = styleFor; fontsFor(r.style).catch(() => {}).then(() => { refreshPage(n); play(n); });
     };
   });
   $("#styleSheet").showModal();
@@ -610,22 +770,47 @@ function openWord(i, wi) {
   $("#wColors").innerHTML = COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${w.color === c ? "on" : ""}"></button>`).join("");
   $("#wReset").hidden = !(w.color || w.scale || w.dy);
   document.querySelectorAll("#wColors button").forEach((b) => (b.onclick = () => edit((w) => (w.color = b.dataset.c))));
-  $("#wordSheet").showModal(); drawSel();
+  altUi(); $("#wordSheet").showModal(); drawSel();
+}
+/** Parola dubbia: riascolta, confermala o prendi quella sentita dal secondo ascolto. */
+function altUi() {
+  const w = S.reels[wSel.i].words[wSel.wi], alt = (w.d && w.alt || []).map((x) => clean(x)).filter(Boolean);
+  $("#wAlt").innerHTML = `<button data-x="play">▶ Riascolta</button>${w.d ? `<button data-x="ok">✓ È giusta</button>${alt.map((x) => `<button data-x="alt" data-w="${esc(x)}">${esc(x)}</button>`).join("")}` : ""}`;
+  $("#wAlt").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    if (b.dataset.x === "play") return hearWord();
+    if (b.dataset.x === "alt") { $("#wText").value = b.dataset.w; edit((w) => (w.w = b.dataset.w)); }
+    sure(wSel.i, wSel.wi); altUi();
+  }));
+}
+/** La parola è controllata: non è più dubbia in nessun Reel (gi = posto nel testo intero). */
+function sure(i, wi) {
+  const w = S.reels[i].words[wi], gi = w.gi; delete w.d; delete w.alt;
+  if (gi == null || S.reels[i].own) return;
+  if (S.words?.[gi]) { delete S.words[gi].d; delete S.words[gi].alt; }
+  for (const r of S.reels) if (!r.own) for (const x of r.words) if (x.gi === gi) { delete x.d; delete x.alt; }
+}
+let hearSrc = null;
+function hearWord() {
+  const r = S.reels[wSel.i], w = r.words[wSel.wi], buf = r.audio || S.audio, off = r.audio ? 0 : r.a;
+  P.actx ||= new (window.AudioContext || window.webkitAudioContext)(); P.actx.resume().catch(() => {});
+  try { hearSrc?.stop(); } catch {}
+  const a = Math.max(0, off + w.s - 0.9), b = Math.min(buf.duration, off + w.e + 0.7);
+  hearSrc = P.actx.createBufferSource(); hearSrc.buffer = buf; hearSrc.connect(P.actx.destination); hearSrc.start(0, a, Math.max(0.1, b - a));
 }
 function edit(f) {
   const r = S.reels[wSel.i], w = r.words[wSel.wi]; f(w); S.blobs.delete(r.id);
   document.querySelectorAll("#wColors button").forEach((b) => b.classList.toggle("on", b.dataset.c === w.color));
   $("#wReset").hidden = !(w.color || (w.scale && w.scale !== 1) || w.dy); drawSel();
 }
-function drawSel() { const r = S.reels[wSel.i], w = r.words[wSel.wi], pg = document.querySelector(`.page[data-i="${wSel.i}"]`); P.t = w.s + 0.3; const p = at(r, P.t), v = videoFor(p.clip); drawFrame(pg._ctx, r, P.t, v.readyState >= 2 ? v : null, v.videoWidth, v.videoHeight);
+function drawSel() { const r = S.reels[wSel.i], w = r.words[wSel.wi], pg = document.querySelector(`.page[data-i="${wSel.i}"]`); pg._live = true; P.t = w.s + 0.3; const p = at(r, P.t), v = videoFor(p.clip); drawFrame(pg._ctx, r, P.t, v.readyState >= 2 ? v : null, v.videoWidth, v.videoHeight);
   if (v.readyState < 2 || Math.abs(v.currentTime - p.src) > 0.2) seek(v, Math.max(0, p.src)).then(() => { if (wSel && $("#wordSheet").open && v.readyState >= 2 && Math.abs(v.currentTime - p.src) < 0.2) drawSel(); }); }
-$("#wText").oninput = (e) => edit((w) => (w.w = e.target.value));
+$("#wText").oninput = (e) => { edit((w) => (w.w = e.target.value)); if (S.reels[wSel.i].words[wSel.wi].d) { sure(wSel.i, wSel.wi); altUi(); } };
 $("#wScale").oninput = (e) => edit((w) => (w.scale = +e.target.value));
 $("#wDy").oninput = (e) => edit((w) => (w.dy = +e.target.value));
 $("#wKey").onchange = (e) => edit((w) => (w.key = e.target.checked));
 $("#wReset").onclick = () => { edit((w) => { delete w.color; delete w.scale; delete w.dy; }); $("#wScale").value = 1; $("#wDy").value = 0; };
 $("#wDone").onclick = () => { $("#wordSheet").close(); };
-$("#wordSheet").addEventListener("close", () => { if (wSel) { const now = S.reels[wSel.i].words[wSel.wi]?.w; if (now && now !== wSel.was) { learn([wSel.was], now); spread(); } refreshPage(wSel.i); play(wSel.i); } });
+$("#wordSheet").addEventListener("close", () => { try { hearSrc?.stop(); } catch {} if (wSel && S.reels[wSel.i]) { const now = S.reels[wSel.i].words[wSel.wi]?.w; if (now && now !== wSel.was) { learn([wSel.was], now); spread(); } refreshPage(wSel.i); play(wSel.i); } });
 
 // ── Testo del Reel: tutto, una frase o una parola
 let tSel = null;
@@ -633,7 +818,9 @@ const phrases = (ws) => { const out = []; let cur = []; ws.forEach((w, k) => { i
 function openText(i) {
   const r = S.reels[i]; tSel = { i, tab: "all" };
   $("#tText").value = phrases(r.words).map((p) => p.map((k) => r.words[k].w).join(" ")).join("\n");
-  textTab("all"); $("#textSheet").showModal();
+  const nd = r.words.filter((w) => w.d).length;
+  document.querySelector('#tTabs button[data-t="word"]').textContent = nd ? `Una parola (${nd})` : "Una parola";
+  textTab(nd ? "word" : "all"); $("#textSheet").showModal(); // se ci sono dubbi apro subito lì
 }
 function textTab(t) {
   tSel.tab = t; document.querySelectorAll("#tTabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
@@ -643,14 +830,15 @@ function textTab(t) {
     $("#tLines").innerHTML = phrases(r.words).map((p, n) => `<label class="tline"><span>${fmtT(r.words[p[0]].s)}</span><input data-p="${n}" value="${esc(p.map((k) => r.words[k].w).join(" "))}" /></label>`).join("");
   }
   if (t === "word") {
-    $("#tWords").innerHTML = r.words.map((w, k) => `<button data-k="${k}">${esc(w.w)}</button>`).join("");
+    $("#tWords").innerHTML = r.words.map((w, k) => `<button data-k="${k}"${w.d ? ' class="dub"' : ""}>${esc(w.w)}</button>`).join("");
+    $("#tWordHint").textContent = r.words.some((w) => w.d) ? "In arancione le parole di cui non sono sicuro: toccale, riascoltale e correggile." : "Tocca la parola da cambiare.";
     document.querySelectorAll("#tWords button").forEach((b) => (b.onclick = () => { $("#textSheet").close(); openWord(tSel.i, +b.dataset.k); }));
   }
 }
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 document.querySelectorAll("#tTabs button").forEach((b) => (b.onclick = () => textTab(b.dataset.t)));
 $("#tClose").onclick = () => $("#textSheet").close();
-$("#textSheet").addEventListener("close", () => { if (tSel && !$("#wordSheet").open) { refreshPage(tSel.i); play(tSel.i); } });
+$("#textSheet").addEventListener("close", () => { if (tSel && S.reels[tSel.i] && !$("#wordSheet").open) { refreshPage(tSel.i); play(tSel.i); } });
 /** Parole nuove al posto delle vecchie, negli stessi tempi; impara le differenze. */
 function rewrite(r, idx, text) {
   const old = idx.map((k) => r.words[k]), heardLike = old.map((w) => ({ w: w.w, s: w.s, e: w.e }));
@@ -664,16 +852,19 @@ function rewrite(r, idx, text) {
 }
 $("#tSave").onclick = () => {
   const r = S.reels[tSel.i];
+  let long = false;
   if (tSel.tab === "all" && !r.words.length) { // Reel senza parole: le metto a tempo sulle parti cantate di questo pezzo
     const nw = estimate($("#tText").value, { voiced: S.an.voiced.slice(Math.floor(r.a * 20), Math.ceil(r.b * 20)), duration: r.dur });
-    if (!nw.length) return toast("Scrivi almeno una parola."); r.words = nw; }
+    if (!nw.length) return toast("Scrivi almeno una parola."); r.words = nw; r.own = true; long = nw.length / r.dur > 6; } // own: «Rigenera» tiene queste parole
   else if (tSel.tab === "all") { const nw = rewrite(r, r.words.map((_, k) => k), $("#tText").value); if (!nw) return toast("Scrivi almeno una parola."); r.words = nw; }
   else { const P = phrases(r.words); let ws = r.words.slice();
     for (let n = P.length - 1; n >= 0; n--) { const inp = document.querySelector(`#tLines input[data-p="${n}"]`), before = P[n].map((k) => r.words[k].w).join(" ");
       if (!inp || inp.value.trim() === before) continue; const nw = rewrite(r, P[n], inp.value); if (!nw) continue; nw[0].ls = true; ws.splice(P[n][0], P[n].length, ...nw); }
     r.words = ws; }
   r.title = r.words.slice(0, 6).map((w) => w.w).join(" "); S.blobs.delete(r.id); spread();
-  $("#textSheet").close(); toast("Testo aggiornato. Le correzioni le ricordo per la prossima volta.");
+  $("#textSheet").close();
+  if (long) toast(`Il testo è troppo lungo per un Reel di ${Math.round(r.dur)} secondi: incolla solo le parole di questo pezzo.`, 7000);
+  else toast("Testo aggiornato. Le correzioni le ricordo per la prossima volta.");
 };
 /** Le correzioni valgono anche per gli altri Reel e per quelli che rigeneri. */
 function spread() {
@@ -687,7 +878,7 @@ async function render(reel, onP, signal) {
   if (S.blobs.has(reel.id)) { onP(1); return S.blobs.get(reel.id); }
   await loadFonts(); await fontsFor(reel.style, reel.font).catch(() => {});
   const blob = await exportReel(reel, files(), S.audio, onP, signal);
-  S.blobs.set(reel.id, blob); return blob;
+  S.blobs.set(reel.id, blob); saveSoon(); return blob;
 }
 let toShare = [];
 async function saveReels(reels) {

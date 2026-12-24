@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block" />
-  <link rel="stylesheet" href="app.css?v=16" />
+  <link rel="stylesheet" href="app.css?v=19" />
   <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
 </head>
 <body>
@@ -33,7 +33,7 @@
     <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5" fill="currentColor"/><path d="M16.5 10.5l4.5-3v9l-4.5-3z" fill="currentColor"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.5 12.3l3 3 6-6.3" stroke="#000" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
-    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v16l13-7.5z" fill="currentColor"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v14M5.5 11.5L12 18l6.5-6.5" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-regen" viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 0 1 13-3.5L19.5 9M19.5 4.5V9H15M19.5 14a7.5 7.5 0 0 1-13 3.5L4.5 15M4.5 19.5V15H9" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-text" viewBox="0 0 24 24"><path d="M3 18L8 6l5 12M4.8 14h6.4M15 10.5c1-1.2 4.5-1.6 5 .8V18M20 14c-2-.3-5 .1-5 2.1 0 2.2 4 2 5-.6" stroke="currentColor" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -76,6 +76,11 @@
     <button class="rowcard mt10" id="goAura">
       <span class="ibox">💫</span>
       <span class="txt"><b class="wide t16">AURA EDITS</b><small>Video aura + canzone che parte sul drop</small></span>
+      <svg class="chev"><use href="#i-next"/></svg>
+    </button>
+    <button class="rowcard mt10" id="goJobs">
+      <span class="ibox dark"><svg><use href="#i-down"/></svg></span>
+      <span class="txt"><b class="wide t16">I MIEI LAVORI</b><small id="jobsSub">Qui ritrovi tutto quello che crei</small></span>
       <svg class="chev"><use href="#i-next"/></svg>
     </button>
     <div class="grow"></div>
@@ -171,6 +176,17 @@
     <div class="sheet-foot"><p class="missing" id="montaWhy" hidden></p><button class="big" id="monta">Monta</button></div>
   </dialog>
 
+  <!-- I MIEI LAVORI -->
+  <dialog class="sheet full" id="jobs">
+    <div class="sheet-bar"><button class="tbtn" id="jobsClose">Chiudi</button></div>
+    <div class="sheet-body">
+      <div><p class="wide t26">I MIEI <span class="o">LAVORI</span></p>
+        <p class="sub">Si salvano da soli, con testi, stili e tagli. Toccane uno per riaprirlo.</p></div>
+      <div id="jobsList" class="jobslist"></div>
+      <p class="foot">Restano su questo dispositivo, in questo browser: non li vedi da un altro telefono. Se cancelli i dati del sito si perdono, quindi i Reel finiti salvali anche nelle Foto.</p>
+    </div>
+  </dialog>
+
   <!-- TUTTI GLI STILI (2000) E I FONT (2647) -->
   <dialog class="sheet full" id="lib">
     <div class="sheet-bar row-between"><button class="tbtn" id="libClose">Chiudi</button><button class="tbtn o" id="libDone">Fine</button></div>
@@ -214,6 +230,7 @@
   <dialog class="sheet low word" id="wordSheet">
     <div class="sheet-body">
       <div class="row-between"><input id="wText" class="wide t24 wordin" /><button class="tbtn" id="wReset" hidden>Ripristina</button><button class="tbtn o" id="wDone">Fine</button></div>
+      <div class="walt" id="wAlt"></div>
       <div class="colors" id="wColors"></div>
       <label class="sl row"><span class="aa small">A</span><input type="range" id="wScale" min="0.4" max="2.5" step="0.05" value="1" /><span class="aa">A</span></label>
       <label class="sl row"><span class="ud">↕</span><input type="range" id="wDy" min="-0.4" max="0.35" step="0.01" value="0" /></label>
@@ -229,7 +246,7 @@
       <div class="seg" id="tTabs"><button data-t="all" class="on">Tutto</button><button data-t="line">Una frase</button><button data-t="word">Una parola</button></div>
       <div id="tAll"><p class="hint">Riscrivi tutto il testo del Reel, una frase per riga. Lo rimetto a tempo parola per parola.</p><textarea id="tText" class="editor" rows="12"></textarea></div>
       <div id="tLine" hidden><p class="hint">Tocca la frase sbagliata e riscrivila.</p><div class="tlist" id="tLines"></div></div>
-      <div id="tWord" hidden><p class="hint">Tocca la parola da cambiare.</p><div class="twords" id="tWords"></div></div>
+      <div id="tWord" hidden><p class="hint" id="tWordHint">Tocca la parola da cambiare.</p><div class="twords" id="tWords"></div></div>
       <p class="hint small">Le correzioni le ricordo: la prossima volta le scrivo giuste da solo.</p>
     </div>
   </dialog>
@@ -265,6 +282,6 @@
   </div>
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="app.js?v=16"></script>
+  <script type="module" src="app.js?v=19"></script>
 </body>
 </html>

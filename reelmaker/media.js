@@ -204,8 +204,9 @@ export function align(text, heard, duration) {
 export function estimate(text, an) {
   const P = tokens(text); if (!P.length) return [];
   const LS = new Set(); let li = 0; for (const l of text.split(/\n+/)) { LS.add(li); li += tokens(l).length; } // inizio di ogni riga incollata
-  const slots = []; an.voiced.forEach((v, i) => v && slots.push(i * 0.05));
-  if (slots.length < P.length) for (let t = 0; t < an.duration; t += 0.05) slots.push(t);
+  let slots = []; an.voiced.forEach((v, i) => v && slots.push(i * 0.05));
+  // poche parti cantate per tante parole: uso tutta la durata, sempre in ordine di tempo
+  if (slots.length < P.length) { const n = Math.max(P.length, Math.ceil(an.duration / 0.05)); slots = Array.from({ length: n }, (_, i) => (i * an.duration) / n); }
   const weights = P.map((w) => norm(w).length + 2), tot = weights.reduce((a, b) => a + b, 0);
   let acc = 0;
   return P.map((w, i) => {
@@ -249,7 +250,7 @@ export function applyDict(words) {
       if (ok) { hit = [k, to]; break; } }
     if (!hit) { out.push(words[i]); i++; continue; }
     const [k, to] = hit, T = tokens(to), a = words[i].s, b = words[i + k - 1].e, step = (b - a) / T.length;
-    T.forEach((t, q) => out.push({ ...words[i], w: clean(t) || t, s: a + q * step, e: a + (q + 1) * step - 0.02 }));
+    T.forEach((t, q) => out.push({ ...words[i], d: undefined, alt: undefined, w: clean(t) || t, s: a + q * step, e: a + (q + 1) * step - 0.02 }));
     i += k;
   }
   return out;

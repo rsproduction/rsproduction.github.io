@@ -9,13 +9,13 @@ export function loadFontList() {
 
 // font caricati a richiesta, un <link> per famiglia+peso
 const asked = new Map();
-export function ensureFont(family, weight = 400) {
-  const k = family + ":" + weight;
+export function ensureFont(family, weight = 400, italic = false) {
+  const k = family + ":" + weight + (italic ? ":i" : "");
   if (!asked.has(k)) {
     const l = document.createElement("link"); l.rel = "stylesheet";
-    l.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replace(/%20/g, "+")}:wght@${weight}&display=block`;
+    l.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replace(/%20/g, "+")}:${italic ? `ital,wght@1,${weight}` : `wght@${weight}`}&display=block`;
     document.head.append(l);
-    asked.set(k, new Promise((ok) => { l.onload = ok; l.onerror = ok; }).then(() => document.fonts.load(`${weight} 80px '${family}'`)).catch(() => {}));
+    asked.set(k, new Promise((ok) => { l.onload = ok; l.onerror = ok; }).then(() => document.fonts.load(`${italic ? "italic " : ""}${weight} 80px '${family}'`)).catch(() => {}));
   }
   return asked.get(k);
 }
@@ -62,7 +62,7 @@ export function preset(i) {
 export const COUNT = 2000;
 
 /** Stile con il font cambiato a mano (dal catalogo dei 2647 font). */
-export function withFont(st, f) { return f ? { ...st, font: f[0], weight: f[2], gfont: true, name: f[0], stretch: 1 } : st; }
+export function withFont(st, f) { return f ? { ...st, font: f[0], weight: f[2], gfont: true, italic: false, keyFont: null, name: f[0], stretch: 1 } : st; }
 
 // ── EMOJI: tutte quelle del telefono (Unicode), raggruppate
 const range = (a, b) => { const o = []; for (let c = a; c <= b; c++) { const s = String.fromCodePoint(c); if (/\p{Extended_Pictographic}/u.test(s) && /\p{Emoji_Presentation}/u.test(s)) o.push(s); } return o; };

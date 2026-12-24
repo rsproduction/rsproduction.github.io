@@ -1,15 +1,27 @@
 // REEL MAKER web — disegna un fotogramma del Reel (1080x1920): immagine, colore, effetti sul beat, parole animate.
 import { at } from "./director.js";
 import { preset, withFont, ensureFont } from "./textlib.js";
+import { PALS } from "./mix.js";
 
 export const W = 1080, H = 1920;
 const ORANGE = "#ff6a13";
 
-/** Stili presi dall'app: Urban Rap (la reference), Underground, Pulito. */
+/** Stili pronti. lays = composizioni del testo adatte: single una parola, giant a tutta larghezza, line frase che si compone, karaoke frase intera con la parola accesa, stack impilate, cascade a scalare, scatter sparse. */
 export const STYLES = {
-  urban: { name: "Urban Rap", font: "Archivo", weight: 900, stretch: 1.28, size: 112, keySize: 1.5, y: 0.56, keyRate: 0.3, upper: true, color: "#ffffff", neon: ["#ff5a6e", "#6f9bff"], anim: "smear", sample: "PAROLE" },
-  underground: { name: "Underground", font: "Dela Gothic One", weight: 400, stretch: 1.0, size: 104, keySize: 1.5, y: 0.55, keyRate: 0.25, upper: true, color: "#ffffff", keyFont: "Rubik Wet Paint", keyColor: "#d7ff3e", keyGlow: "#9dff00", anim: "glitch", sample: "GLITCH" },
-  pulito: { name: "Pulito", font: "Anton", weight: 400, stretch: 1.0, size: 120, keySize: 1.3, y: 0.62, keyRate: 0.25, upper: true, color: "#ffffff", keyColor: ORANGE, anim: "pop", sample: "PULITO" },
+  urban: { name: "Urban Rap", font: "Archivo", weight: 900, stretch: 1.28, size: 112, keySize: 1.5, y: 0.56, keyRate: 0.3, upper: true, color: "#ffffff", keyColor: "#ff5a6e", keyGlow: "#ff5a6e", neon: ["#ff5a6e", "#6f9bff"], anim: "smear", wash: true, lays: ["single", "stack"] },
+  underground: { name: "Underground", font: "Dela Gothic One", weight: 400, stretch: 1.0, size: 104, keySize: 1.5, y: 0.55, keyRate: 0.25, upper: true, color: "#ffffff", keyFont: "Rubik Wet Paint", keyColor: "#d7ff3e", keyGlow: "#9dff00", anim: "glitch", lays: ["single", "giant"] },
+  pulito: { name: "Pulito", font: "Anton", weight: 400, stretch: 1.0, size: 120, keySize: 1.3, y: 0.62, keyRate: 0.25, upper: true, color: "#ffffff", keyColor: ORANGE, keyGlow: ORANGE, anim: "pop", lays: ["single", "karaoke"] },
+  manifesto: { name: "Manifesto", font: "Bebas Neue", weight: 400, gfont: true, size: 190, keySize: 1.25, y: 0.5, keyRate: 0.3, upper: true, color: "#ffffff", keyColor: "#ffd400", keyGlow: "#ffb000", anim: "slide", lays: ["stack", "giant"] },
+  editoriale: { name: "Editoriale", font: "Instrument Serif", weight: 400, italic: true, gfont: true, size: 150, keySize: 1.35, y: 0.52, keyRate: 0.25, upper: false, color: "#ffffff", keyColor: "#ffe2b8", keyGlow: "#c98a3a", anim: "slide", lays: ["cascade", "line"] },
+  magazine: { name: "Magazine", font: "Playfair Display", weight: 900, italic: true, gfont: true, size: 128, keySize: 1.45, y: 0.5, keyRate: 0.3, upper: false, color: "#ffffff", keyColor: "#ff3a1d", keyGlow: "#ff3a1d", anim: "zoom", lays: ["cascade", "stack"] },
+  karaoke: { name: "Karaoke", font: "Montserrat", weight: 900, gfont: true, size: 118, keySize: 1.0, y: 0.7, keyRate: 0.2, upper: true, color: "#ffffff", keyColor: "#ffd23e", keyGlow: "#ffb000", stroke: 7, anim: "bounce", lays: ["karaoke"] },
+  vhs: { name: "VHS", font: "VT323", weight: 400, gfont: true, size: 170, keySize: 1.2, y: 0.7, keyRate: 0.2, upper: true, color: "#f4f4e8", keyColor: "#fff04a", keyGlow: "#fff04a", anim: "type", lays: ["line"] },
+  retro: { name: "Retro", font: "Bungee", weight: 400, gfont: true, size: 116, keySize: 1.25, y: 0.54, keyRate: 0.3, upper: true, color: "#ffe8b8", keyColor: "#ffb52e", keyGlow: "#d8432e", stroke: 9, anim: "bounce", lays: ["stack", "single"] },
+  graffiti: { name: "Graffiti", font: "Permanent Marker", weight: 400, gfont: true, size: 146, keySize: 1.3, y: 0.52, keyRate: 0.3, upper: false, color: "#ffffff", keyColor: "#ff3b7f", keyGlow: "#ff3b7f", anim: "zoom", lays: ["scatter"] },
+  gotico: { name: "Gotico", font: "Pirata One", weight: 400, gfont: true, size: 230, keySize: 1.25, y: 0.55, keyRate: 0.35, upper: false, color: "#ffffff", keyColor: "#ffffff", keyGlow: "#b026ff", anim: "slide", lays: ["giant", "single"] },
+  etichetta: { name: "Etichetta", font: "Kanit", weight: 900, italic: true, gfont: true, size: 116, keySize: 1.2, y: 0.58, keyRate: 0.3, upper: true, color: "#ffffff", keyColor: "#e3001b", keyGlow: "#e3001b", box: "#ffffff", anim: "box", lays: ["stack", "single"] },
+  contorno: { name: "Contorno", font: "Unbounded", weight: 800, gfont: true, size: 104, keySize: 1.35, y: 0.5, keyRate: 0.3, upper: true, color: "#ffffff", keyColor: "#2ef3ff", keyGlow: "#2ef3ff", stroke: 5, solid: true, anim: "outline", lays: ["stack", "single"] },
+  onda: { name: "Onda", font: "Syne", weight: 800, gfont: true, size: 122, keySize: 1.25, y: 0.6, keyRate: 0.25, upper: false, color: "#ffffff", keyColor: "#b388ff", keyGlow: "#7c4dff", anim: "wave", lays: ["line", "scatter"] },
 };
 /** Lo stile di un Reel: uno dei 3 dell'app, oppure uno dei 2000 (t0…t1999), con l'eventuale font scelto a mano. */
 export function styleOf(id, font) {
@@ -17,9 +29,14 @@ export function styleOf(id, font) {
   return withFont(base, font);
 }
 export const styleName = (id) => (STYLES[id] || (typeof id === "string" && id[0] === "t" && preset(+id.slice(1))) || STYLES.urban).name;
+/** Stile di questo Reel con i suoi colori. */
+function lookOf(reel) {
+  const st = { stretch: 1, neon: ["#ff5a6e", "#6f9bff"], ...styleOf(reel.style, reel.font) }, p = reel.pal != null && PALS[reel.pal];
+  return p ? { ...st, keyColor: p[0], keyGlow: p[1], neon: [p[0], p[2]] } : st;
+}
 /** Carica i font che servono a uno stile (i 2000 usano i font Google a richiesta). */
 export async function fontsFor(id, font) {
-  const st = styleOf(id, font); if (st.gfont) await ensureFont(st.font, st.weight);
+  const st = styleOf(id, font); if (st.gfont) await ensureFont(st.font, st.weight, st.italic);
 }
 export const FONT_CSS = "https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block";
 export async function loadFonts() {
@@ -41,38 +58,60 @@ function drawCover(ctx, img, iw, ih, zoom, dx, dy, alpha = 1, ox = 0) {
  * beatPulse: quanto è vicino l'ultimo taglio/beat (0..1), calcolato qui.
  */
 export function drawFrame(ctx, reel, t, img, iw, ih) {
-  const { seg } = at(reel, t), st = styleOf(reel.style, reel.font), since = t - seg.t0;
+  const { seg } = at(reel, t), st = lookOf(reel), since = t - seg.t0;
   ctx.save();
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
   if (img && iw) {
     // zoom "punch" che scende dopo il taglio, leggera deriva lenta
-    const fxk = reel.intensity ?? 0.7;
+    const fxk = reel.intensity ?? 0.7, dr = seg.dr ?? 0.02, run = Math.min(1, since / Math.max(0.5, seg.t1 - seg.t0));
     const kick = seg.fx === "punch" || seg.fx === "flash" ? 0.1 * fxk * Math.exp(-since * 9) : 0;
-    const drift = 1 + 0.02 * Math.min(1, since / Math.max(0.5, seg.t1 - seg.t0));
-    const z = seg.zoom * drift + kick;
+    const z = seg.zoom * (dr >= 0 ? 1 + dr * run : 1 - dr * (1 - run)) + kick, dir = hash(seg.t0) > 0.5 ? 1 : -1;
+    const look = reel.aura != null && t >= reel.aura - 0.001;
+    if (look) ctx.filter = "contrast(1.12) saturate(0.88) brightness(0.98)";
     if (seg.fx === "whip" && since < 0.12) {
       // whip pan: copie scivolate e sfocate
-      const p = 1 - since / 0.12, dir = hash(seg.t0) > 0.5 ? 1 : -1;
+      const p = 1 - since / 0.12;
       for (let k = 0; k < 4; k++) drawCover(ctx, img, iw, ih, z, seg.dx, seg.dy, k ? 0.35 : 1, dir * p * (k * 70 + 40));
-    } else {
-      const look = reel.aura != null && t >= reel.aura - 0.001;
-      if (look) ctx.filter = "contrast(1.12) saturate(0.88) brightness(0.98)";
-      drawCover(ctx, img, iw, ih, z, seg.dx, seg.dy); ctx.filter = "none";
-    }
+    } else if (seg.fx === "zoom" && since < 0.2) {
+      // zoom rapido: arriva da vicino lasciando la scia
+      const p = 1 - ease(since / 0.2);
+      for (let k = 0; k < 4; k++) drawCover(ctx, img, iw, ih, z * (1 + p * (0.35 + k * 0.12) * (0.5 + fxk)), seg.dx, seg.dy, k ? 0.3 : 1);
+    } else if (seg.fx === "spin" && since < 0.24) {
+      const p = 1 - ease(since / 0.24);
+      ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(dir * p * 0.5); ctx.translate(-W / 2, -H / 2);
+      for (let k = 0; k < 3; k++) drawCover(ctx, img, iw, ih, z * (1 + p * (0.9 + k * 0.1)), seg.dx, seg.dy, k ? 0.35 : 1);
+      ctx.restore();
+    } else if (seg.fx === "glitch" && since < 0.2) {
+      // strisce spostate a scatti
+      const p = 1 - since / 0.2, n = Math.floor(since * 30);
+      drawCover(ctx, img, iw, ih, z, seg.dx, seg.dy);
+      for (let k = 0; k < 7; k++) {
+        const y = hash(n * 13 + k + seg.t0) * H, h = 40 + hash(n * 7 + k * 3) * 190;
+        ctx.save(); ctx.beginPath(); ctx.rect(0, y, W, h); ctx.clip(); drawCover(ctx, img, iw, ih, z * 1.03, seg.dx, seg.dy, 1, (hash(n + k * 5) - 0.5) * 420 * p * fxk);
+        ctx.globalCompositeOperation = "screen"; ctx.fillStyle = k % 2 ? `rgba(255,20,70,${0.35 * p})` : `rgba(0,220,255,${0.3 * p})`; ctx.fillRect(0, y, W, h); ctx.restore();
+      }
+    } else drawCover(ctx, img, iw, ih, z, seg.dx, seg.dy);
+    ctx.filter = "none";
   }
   if (reel.aura != null) { drawAura(ctx, reel, t, seg, since); ctx.restore(); return; }
-  grade(ctx);
+  grade(ctx, reel.img);
+  const cutNow = seg.t0 > 0 && !reel.calm;
   // lampo bianco sui beat forti
   if (seg.fx === "flash" && !reel.calm && since < 0.12) { ctx.fillStyle = `rgba(255,255,255,${0.32 * (1 - since / 0.12)})`; ctx.fillRect(0, 0, W, H); }
-  // onda di colore rosso/blu a cavallo del taglio (stile reference)
-  if (reel.style === "urban" && !reel.calm && seg.t0 > 0 && since < 0.18) {
-    const p = since / 0.18, g = ctx.createLinearGradient(0, H * (1 - p * 1.4), 0, H * (1.4 - p * 1.4));
-    g.addColorStop(0, "rgba(255,40,70,0)"); g.addColorStop(0.5, `rgba(255,40,70,${0.35 * (1 - p)})`); g.addColorStop(1, `rgba(60,110,255,${0.3 * (1 - p)})`);
+  if (seg.fx === "dip" && cutNow && since < 0.2) { ctx.fillStyle = `rgba(0,0,0,${1 - since / 0.2})`; ctx.fillRect(0, 0, W, H); }
+  // onda di colore a cavallo del taglio (stile reference), nei colori del Reel
+  if (cutNow && since < 0.22 && (seg.fx === "wash" || (st.wash && since < 0.18))) {
+    const big = seg.fx === "wash", p = since / (big ? 0.22 : 0.18), g = ctx.createLinearGradient(0, H * (1 - p * 1.4), 0, H * (1.4 - p * 1.4)), [c1, c2] = st.wash ? st.neon : [st.keyColor, st.neon[1]];
+    g.addColorStop(0, rgba(c1, 0)); g.addColorStop(0.5, rgba(c1, (big ? 0.7 : 0.35) * (1 - p))); g.addColorStop(1, rgba(c2, (big ? 0.6 : 0.3) * (1 - p)));
     ctx.globalCompositeOperation = "screen"; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = "source-over";
   }
+  if (reel.frame === "cinema") { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, 300); ctx.fillRect(0, H - 300, W, 300); }
+  else if (reel.frame === "cornice") { ctx.fillStyle = "#000"; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(64, 210, W - 128, H - 420); ctx.fill("evenodd"); }
   drawWords(ctx, reel, t, st);
   ctx.restore();
 }
+const rgba = (h, a) => { const v = parseInt(h.slice(1), 16); return `rgba(${v >> 16},${(v >> 8) & 255},${v & 255},${a})`; };
+const dark = (h) => { const v = parseInt(h.slice(1), 16); return (0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255)) < 140; };
 
 /** AURA EDITS: intro pulita, poi colore da edit + vignetta + bande nere; la scritta aura💫 al centro sempre. */
 const BAND = 1240;
@@ -88,13 +127,24 @@ function drawAura(ctx, reel, t, seg, since) {
   ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 14; ctx.fillText("aura💫", W / 2, H / 2); ctx.shadowBlur = 0;
 }
 
-function grade(ctx) {
-  ctx.fillStyle = "rgba(8,6,14,0.16)"; ctx.fillRect(0, 0, W, H);
+/** Colore dell'immagine. Solo fusioni di colore: i filtri del canvas su iPhone non funzionano. */
+function grade(ctx, img = "scuro") {
+  const fill = (op, c) => { ctx.globalCompositeOperation = op; ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = "source-over"; };
+  if (img === "bn") { fill("saturation", "#808080"); fill("overlay", "rgba(128,128,128,0.35)"); }
+  else if (img === "caldo") { fill("soft-light", "rgba(255,132,40,0.55)"); fill("multiply", "#ffeed8"); }
+  else if (img === "freddo") { fill("soft-light", "rgba(30,110,255,0.5)"); fill("multiply", "#dcebff"); }
+  else if (img === "notte") { fill("multiply", "#8d95d8"); fill("screen", "rgba(40,0,70,0.35)"); }
+  else if (img === "vhs") {
+    fill("soft-light", "rgba(255,60,150,0.28)"); fill("screen", "rgba(20,34,52,0.55)");
+    ctx.fillStyle = "rgba(0,0,0,0.17)"; ctx.beginPath(); for (let y = 0; y < H; y += 8) ctx.rect(0, y, W, 3); ctx.fill();
+  }
+  const soft = img === "pulito" || img === "vhs";
+  if (!soft) { ctx.fillStyle = "rgba(8,6,14,0.16)"; ctx.fillRect(0, 0, W, H); }
   const v = ctx.createRadialGradient(W / 2, H * 0.45, H * 0.25, W / 2, H * 0.5, H * 0.75);
-  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.55)");
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, `rgba(0,0,0,${soft ? 0.28 : 0.55})`);
   ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
   const b = ctx.createLinearGradient(0, H * 0.55, 0, H);
-  b.addColorStop(0, "rgba(0,0,0,0)"); b.addColorStop(1, "rgba(0,0,0,0.78)");
+  b.addColorStop(0, "rgba(0,0,0,0)"); b.addColorStop(1, `rgba(0,0,0,${soft ? 0.45 : 0.78})`);
   ctx.fillStyle = b; ctx.fillRect(0, H * 0.55, W, H * 0.45);
 }
 
@@ -109,18 +159,81 @@ function current(reel, t) {
   return null;
 }
 
-function drawWords(ctx, reel, t, st) {
-  const c = current(reel, t); if (!c) return;
-  const { w, i, age, left } = c, key = w.key;
-  const text = st.upper ? w.w.toLocaleUpperCase("it-IT") : w.w;
-  const font = key && st.keyFont ? st.keyFont : st.font, weight = key && st.keyFont ? 400 : st.weight;
-  let size = st.size * (key ? st.keySize : 1) * (w.scale || 1);
-  ctx.font = `${weight} ${size}px '${font}'`;
-  let tw = ctx.measureText(text).width * st.stretch;
-  const max = W * 0.86; if (tw > max) { size *= max / tw; ctx.font = `${weight} ${size}px '${font}'`; tw = max; }
-  const cx = W / 2, cy = H * (st.y + (w.dy || 0)), out = left < 0.06 ? left / 0.06 : 1;
-  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+/** Le parole a gruppi, per le composizioni con più parole insieme: ogni gruppo è una frase breve. */
+const MAXW = { karaoke: 4, line: 5, stack: 3, cascade: 3, scatter: 3 };
+function groupAt(reel, t, lay) {
+  const ws = reel.words, out = []; let cur = null, len = 0;
+  for (let i = 0; i < ws.length; i++) {
+    const w = ws[i], p = ws[i - 1];
+    if (!cur || cur.length >= MAXW[lay] || w.s - p.e > 0.6 || w.ls || len + w.w.length > 24) { cur = []; len = 0; out.push(cur); }
+    cur.push(i); len += w.w.length + 1;
+  }
+  for (let g = out.length - 1; g >= 0; g--) {
+    const G = out[g], s = ws[G[0]].s; if (s > t) continue;
+    const next = out[g + 1] ? ws[out[g + 1][0]].s : Infinity, l = ws[G[G.length - 1]], end = Math.min(next, Math.max(l.e + 0.45, l.s + 0.4));
+    return t < end ? { ids: G, s, left: end - t } : null;
+  }
+  return null;
+}
+const fontOf = (st, key, size) => { const k = key && st.keyFont; return `${st.italic && !k ? "italic " : ""}${k ? 400 : st.weight} ${size}px '${k || st.font}'`; };
+const layOf = (reel, st) => reel.lay || st.lays?.[0] || "single";
 
+/** Dove sta ogni parola visibile al tempo t: [{ i, w, text, key, size, tw, cx, cy, rot, age, out }]. Serve al disegno e al tocco. */
+function place(ctx, reel, t, st) {
+  const lay = layOf(reel, st), Y = H * (reel.y ?? st.y), box = st.anim === "box" ? 0.56 : 0;
+  const make = (i, base, keySize) => {
+    const w = reel.words[i], key = !!w.key, text = st.upper ? w.w.toLocaleUpperCase("it-IT") : w.w, size = base * (key ? keySize : 1) * (w.scale || 1);
+    ctx.font = fontOf(st, key, size); return { i, w, key, text, size, tw: ctx.measureText(text).width * st.stretch, rot: 0, age: t - w.s };
+  };
+  const fit = (p, max) => { if (p.tw > max) { p.size *= max / p.tw; p.tw = max; } return p; };
+  if (lay === "single" || lay === "giant") {
+    const c = current(reel, t); if (!c) return [];
+    const p = make(c.i, st.size, st.keySize), max = W * 0.86;
+    if (lay === "giant") { const k = Math.min((W * 0.9) / p.tw, (st.size * 2.3) / p.size); p.size *= k; p.tw *= k; } else fit(p, max);
+    return [{ ...p, cx: W / 2, cy: Y + H * (c.w.dy || 0), out: c.left < 0.06 ? c.left / 0.06 : 1 }];
+  }
+  const g = groupAt(reel, t, lay); if (!g) return [];
+  const out = g.left < 0.08 ? g.left / 0.08 : 1, n = g.ids.length, P = [];
+  if (lay === "line" || lay === "karaoke") {
+    // frase su una o più righe
+    const items = g.ids.map((i) => fit(make(i, st.size * 0.86, 1 + (st.keySize - 1) * 0.4), W * 0.84)), rows = [[]]; let x = 0;
+    for (const p of items) { const gap = p.size * (0.26 + box); if (x && x + gap + p.tw > W * 0.86) { rows.push([]); x = 0; } rows[rows.length - 1].push(p); x += (x ? gap : 0) + p.tw; }
+    const hs = rows.map((R) => Math.max(...R.map((p) => p.size)) * 1.12), tot = hs.reduce((a, b) => a + b, 0); let y = Y - tot / 2;
+    rows.forEach((R, k) => { const w = R.reduce((a, p, q) => a + p.tw + (q ? p.size * (0.26 + box) : 0), 0); let cx = W / 2 - w / 2; R.forEach((p, q) => { if (q) cx += p.size * (0.26 + box); P.push({ ...p, cx: cx + p.tw / 2, cy: y + hs[k] / 2 }); cx += p.tw; }); y += hs[k]; });
+  } else {
+    // una parola per riga
+    const items = g.ids.map((i) => make(i, st.size, st.keySize));
+    if (lay === "stack") for (const p of items) { const k = Math.max(0.75, Math.min(1.7, (W * (box ? 0.7 : 0.8)) / p.tw)); p.size *= k; p.tw *= k; }
+    items.forEach((p) => fit(p, W * (lay === "stack" ? 0.84 : 0.72)));
+    const lh = lay === "scatter" ? 1.2 : box ? 1.36 : 1.0; let tot = items.reduce((a, p) => a + p.size * lh, 0); if (tot > H * 0.42) { const k = (H * 0.42) / tot; for (const p of items) { p.size *= k; p.tw *= k; } tot = H * 0.42; }
+    let y = Y - tot / 2;
+    items.forEach((p, k) => {
+      const h = p.size * lh, room = Math.max(0, W * 0.43 - p.tw / 2), R = hash(p.i * 3.7 + (reel.seed % 97));
+      const cx = lay === "cascade" ? W / 2 + (n === 1 ? 0 : (k / (n - 1) - 0.5) * 2 * room * (reel.seed % 2 ? 1 : -1)) : lay === "scatter" ? W / 2 + (R - 0.5) * 2 * room : W / 2;
+      P.push({ ...p, cx, cy: y + h / 2, rot: lay === "scatter" ? (hash(p.i * 9.1 + 2) - 0.5) * 0.22 : 0 }); y += h;
+    });
+  }
+  // tutto il blocco resta tra il bordo alto e i pulsanti del social
+  const top = Math.min(...P.map((p) => p.cy - p.size * 0.6)), bot = Math.max(...P.map((p) => p.cy + p.size * 0.6)), sh = top < H * 0.09 ? H * 0.09 - top : bot > H * 0.82 ? H * 0.82 - bot : 0;
+  for (const p of P) { p.cy += sh + H * (p.w.dy || 0); p.out = out; if (lay === "karaoke") { p.age = t - g.s; p.on = t >= p.w.s && (p.i === g.ids[n - 1] || t < reel.words[p.i + 1].s); } }
+  return P.filter((p) => p.age >= 0);
+}
+
+function drawWords(ctx, reel, t, st) {
+  for (const p of place(ctx, reel, t, st)) {
+    ctx.save();
+    if (p.rot) { ctx.translate(p.cx, p.cy); ctx.rotate(p.rot); ctx.translate(-p.cx, -p.cy); }
+    if (p.on === undefined) drawWord(ctx, st, p, t);
+    else { // karaoke: la frase c'è tutta, si accende la parola cantata
+      const c = p.w.color; if (p.on) { const k = 1 + 0.1 * (1 - ease((t - p.w.s) / 0.18)); ctx.translate(p.cx, p.cy); ctx.scale(k, k); ctx.translate(-p.cx, -p.cy); }
+      drawWord(ctx, { ...st, anim: ["smear", "glitch", "type", "wave"].includes(st.anim) ? "slide" : st.anim }, { ...p, key: p.on, w: p.on || !c ? p.w : { ...p.w, color: null }, out: p.out * (p.on ? 1 : 0.8) }, t);
+    }
+    ctx.restore();
+  }
+}
+
+function drawWord(ctx, st, { w, i, text, key, size, tw, cx, cy, age, out }, t) {
+  ctx.font = fontOf(st, key, size); ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const put = (fn, sx = 1, sy = 1, ox = 0, oy = 0) => { ctx.save(); ctx.translate(cx + ox, cy + oy); ctx.scale(st.stretch * sx, sy); fn(); ctx.restore(); };
   const plain = (color) => () => { ctx.shadowColor = "rgba(0,0,0,0.7)"; ctx.shadowBlur = 24; ctx.fillStyle = color; ctx.fillText(text, 0, 0); };
 
@@ -176,7 +289,7 @@ function drawWords(ctx, reel, t, st) {
 
 /** Le animazioni in più dei 2000 stili. */
 function drawMore(ctx, st, text, w, i, age, out, key, size, tw, cx, cy, t, put) {
-  const col = w.color || (key ? st.keyColor : st.color), A = st.anim;
+  const col = w.color || (key ? st.keyColor : st.color), A = st.anim === "outline" && st.solid && !key ? "slide" : st.anim; // solid: contorno solo sulle parole chiave
   const body = (fill = true) => () => {
     ctx.lineJoin = "round";
     if (st.stroke || A === "outline") { ctx.lineWidth = A === "outline" ? Math.max(5, st.stroke) : st.stroke * 2; ctx.strokeStyle = A === "outline" ? col : "rgba(0,0,0,0.9)"; if (A === "outline") { ctx.shadowColor = st.keyGlow; ctx.shadowBlur = key ? 30 : 0; } ctx.strokeText(text, 0, 0); ctx.shadowBlur = 0; }
@@ -196,9 +309,9 @@ function drawMore(ctx, st, text, w, i, age, out, key, size, tw, cx, cy, t, put) 
   }
   else if (A === "box") {
     const p = ease(age / 0.14), pad = size * 0.28, bw = (tw + pad * 2) * p, bh = size * 1.25;
-    ctx.fillStyle = key && st.box !== st.keyColor ? st.keyColor : st.box; ctx.beginPath();
+    const bg = key && st.box !== st.keyColor ? st.keyColor : st.box; ctx.fillStyle = bg; ctx.beginPath();
     (ctx.roundRect ? ctx.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, 14) : ctx.rect(cx - bw / 2, cy - bh / 2, bw, bh)); ctx.fill();
-    if (p > 0.6) { ctx.globalAlpha = out * Math.min(1, (p - 0.6) / 0.3); put(() => { ctx.fillStyle = w.color || (["#ffffff", "#ffd400", "#2ef3ff", "#00e676"].includes(st.box) ? "#000000" : "#ffffff"); ctx.fillText(text, 0, 0); }); }
+    if (p > 0.6) { ctx.globalAlpha = out * Math.min(1, (p - 0.6) / 0.3); put(() => { ctx.fillStyle = w.color && w.color !== bg ? w.color : dark(bg) ? "#ffffff" : "#000000"; ctx.fillText(text, 0, 0); }); }
   }
   else if (A === "wave") {
     const chars = [...text], full = ctx.measureText(text).width; let x = -full / 2;
@@ -210,17 +323,19 @@ function drawMore(ctx, st, text, w, i, age, out, key, size, tw, cx, cy, t, put) 
   else put(body());
 }
 
-/** La parola mostrata al tempo t, se il tocco (x,y in 0..1) cade sulla sua fascia. */
-export function wordAt(reel, t, y) {
-  const c = current(reel, t); if (!c) return null;
-  const st = styleOf(reel.style, reel.font), cy = st.y + (c.w.dy || 0);
-  return Math.abs(y - cy) < 0.09 ? c.i : null;
+/** La parola sotto al dito (x, y in 0..1) al tempo t. */
+let ruler = null;
+export function wordAt(reel, t, x, y) {
+  ruler ||= document.createElement("canvas").getContext("2d");
+  const P = place(ruler, reel, t, lookOf(reel)); let best = null, bd = 1e9;
+  for (const p of P) { const dx = Math.max(0, Math.abs(x * W - p.cx) - p.tw / 2), dy = Math.max(0, Math.abs(y * H - p.cy) - p.size * 0.5), d = dx + dy; if (dx < (P.length === 1 ? W : 60) && dy < 90 && d < bd) { bd = d; best = p.i; } }
+  return best;
 }
 
 /** Fotogramma di prova per le schede degli stili. */
 /** Anteprima viva dello stile sul fotogramma del tuo video: "Il tuo stile", in loop di 2,4 s (come nell'app). */
 export function drawSample(ctx, style, t, poster, font, word) {
-  const st = styleOf(style, font);
+  const st = lookOf({ style, font });
   const fake = { style, intensity: 0.7, segs: [{ t0: 0, t1: 99, zoom: 1.04 + 0.02 * t, dx: 0, dy: 0, fx: "none", src: 0, speed: 1, clip: 0 }],
     words: word ? [{ w: word, s: 0.05, e: 2.3, key: true }] : [{ w: "Il", s: 0.1, e: 0.4 }, { w: "tuo", s: 0.5, e: 0.8 }, { w: "stile", s: 0.9, e: 2.2, key: true }] };
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);

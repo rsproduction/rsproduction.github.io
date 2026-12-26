@@ -281,13 +281,21 @@ function stopPreviews() { cancelAnimationFrame(prevRaf); }
 
 function renderOpts() {
   const o = S.opts;
-  $("#countLbl").textContent = `Reel da creare: ${o.count}`;
+  if (document.activeElement !== $("#cNum") || $("#cNum").value.replace(/\D/g, "")) $("#cNum").value = o.count;
+  document.querySelectorAll("#cQuick button").forEach((b) => b.classList.toggle("on", +b.dataset.n === o.count));
   $("#crea").textContent = `Crea ${o.count} Reel`;
   document.querySelectorAll("#durSeg button").forEach((b) => b.classList.toggle("on", +b.dataset.d === o.maxDur));
   $("#intensity").value = o.intensity; $("#beatSync").checked = o.beatSync; $("#reduceFlashes").checked = o.reduceFlashes; $("#autoEmoji").checked = !!o.emoji;
 }
-$("#cMinus").onclick = () => { S.opts.count = Math.max(1, S.opts.count - 1); saveOpts(); renderOpts(); };
-$("#cPlus").onclick = () => { S.opts.count = Math.min(12, S.opts.count + 1); saveOpts(); renderOpts(); };
+// quanti Reel: numero libero (9999 è solo il massimo di cifre della casella)
+const setCount = (n) => { S.opts.count = Math.max(1, Math.min(9999, Math.round(n) || 1)); saveOpts(); renderOpts(); };
+$("#cMinus").onclick = () => setCount(S.opts.count - 1);
+$("#cPlus").onclick = () => setCount(S.opts.count + 1);
+$("#cNum").oninput = (e) => { const n = parseInt(e.target.value.replace(/\D/g, ""), 10); if (n > 0) { S.opts.count = Math.min(9999, n); saveOpts(); renderOpts(); } };
+$("#cNum").onfocus = (e) => e.target.select();
+$("#cNum").onblur = () => renderOpts();
+$("#cNum").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
+document.querySelectorAll("#cQuick button").forEach((b) => (b.onclick = () => setCount(+b.dataset.n)));
 document.querySelectorAll("#durSeg button").forEach((b) => (b.onclick = () => { S.opts.maxDur = +b.dataset.d; saveOpts(); renderOpts(); }));
 $("#intensity").oninput = (e) => { S.opts.intensity = +e.target.value; saveOpts(); };
 $("#beatSync").onchange = (e) => { S.opts.beatSync = e.target.checked; saveOpts(); };
@@ -321,9 +329,11 @@ $("#crea").onclick = async () => {
       $("#paste").value = out; setMine(true); fixHint = true;
     }
     work.on("Creo i Reel"); work.set(0.5); step("creavo i Reel");
-    await loadFonts();
-    S.reels = makeReels(master(), S.opts.count); S.blobs.clear();
-    await Promise.all(S.reels.map((r) => fontsFor(r.style, r.font).catch(() => {}))); // ogni Reel ha il suo font
+    await loadFonts(); if (S.opts.count > 12) await loadFontList(); // tanti Reel: servono anche gli stili della libreria
+    const sig = abort.signal, made = await makeReels(master(), S.opts.count, undefined, (p) => work.set(0.5 + p * 0.45), sig);
+    if (sig.aborted) throw stopped();
+    S.reels = made; S.blobs.clear();
+    await firstFonts(S.reels);
     count("generati", S.reels.length);
     work.set(1); work.off(); openResults(); startJob();
     const nd = fixHint ? (S.words || []).filter((w) => w.d).length : 0;
@@ -474,25 +484,50 @@ function dropSlots(keep) { for (const [k, v] of slots) if (!keep.has(k)) { v.pau
 function resetVideos() { dropSlots(new Set()); for (const v of videos.values()) v.pause(); videos.clear(); for (const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); }
 const seek = (v, t) => new Promise((ok) => { let d = false; const done = () => { if (d) return; d = true; v.removeEventListener("seeked", done); ok(); }; v.addEventListener("seeked", done); if (v.readyState < 1) v.addEventListener("loadedmetadata", () => { v.currentTime = t; }, { once: true }); else v.currentTime = t; setTimeout(done, 2500); });
 
-let io = null;
+/** I font dei primi Reel; quelli degli altri arrivano quando ci si avvicina. */
+const firstFonts = (reels) => Promise.all(reels.slice(0, 3).map((r) => fontsFor(r.style, r.font).catch(() => {})));
+
+// Le pagine sono segnaposto vuoti: riempio solo quella che si vede e le vicine, così 1000 Reel pesano come 5.
+let io = null, pages = [];
+const NEAR = 2, full = new Set();
+/** La pagina di un Reel, solo se in questo momento è riempita. */
+const pageAt = (i) => (full.has(i) ? pages[i] : null);
+function fillAround(i) {
+  for (const k of [...full]) if (Math.abs(k - i) > NEAR) emptyPage(k);
+  for (const k of [i, i + 1, i - 1, i + 2, i - 2]) if (k >= 0 && k < S.reels.length && !full.has(k)) fillPage(k);
+}
+function emptyPage(i) {
+  const pg = pages[i], cv = pg.querySelector("canvas"); if (cv) cv.width = cv.height = 0; // iPhone libera la memoria solo così
+  full.delete(i); pg._ctx = null; pg._live = pg._still = false; pg.replaceChildren();
+}
 function openResults(focus = 0) {
-  show("results");
-  const total = S.reels.length;
-  $("#pager").innerHTML = S.reels.map((r, i) => `
-    <div class="page" data-i="${i}">
+  show("results"); full.clear();
+  $("#pager").innerHTML = S.reels.map((_, i) => `<div class="page" data-i="${i}"></div>`).join(""); pages = [...$("#pager").children];
+  io?.disconnect();
+  io = new IntersectionObserver((es) => {
+    const top = es.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]; if (!top) return;
+    const i = +top.target.dataset.i; fillAround(i);
+    if (document.querySelector("dialog[open]")) return; /* con un pannello aperto non parte niente sotto */
+    if (top.intersectionRatio > 0.6) play(i);
+  }, { root: $("#pager"), threshold: [0.01, 0.6] });
+  pages.forEach((p) => io.observe(p));
+  fillAround(focus); $("#pager").scrollTop = focus * $("#pager").clientHeight;
+}
+function fillPage(i) {
+  const r = S.reels[i], pg = pages[i], total = S.reels.length; full.add(i);
+  fontsFor(r.style, r.font).catch(() => {});
+  pg.innerHTML = `
       <canvas width="720" height="1280"></canvas>
       <svg class="paused" hidden><use href="#i-play"/></svg>
-      <div class="info"><span class="n">${r.aura != null ? "AURA EDIT " : ""}${r.n} di ${total}</span><span class="t">${esc(r.title || "Reel " + r.n)}</span>
+      <div class="info"><button class="n" data-a="jump">${r.aura != null ? "AURA EDIT " : ""}${r.n} di ${total}${total > 12 ? " ▾" : ""}</button><span class="t">${esc(r.title || "Reel " + r.n)}</span>
         <span class="m">${meta(r)}</span>${r.aura != null ? "" : `<span class="h">Tocca una parola per cambiarla</span>`}</div>
       <div class="acts">
         ${r.aura != null ? "" : `<button class="act" data-a="style"><span>${ico("text")}</span>Stile</button>`}
         ${r.aura != null ? "" : `<button class="act" data-a="text"><span>${ico("quote")}</span>Testo</button>`}
         <button class="act" data-a="regen"><span>${ico("regen")}</span>Rigenera</button>
         <button class="act save" data-a="save"><span>${ico("down")}</span>Salva</button>
-      </div>
-    </div>`).join("");
-  document.querySelectorAll(".page").forEach((pg) => {
-    const i = +pg.dataset.i, cv = pg.querySelector("canvas"), ctx = cv.getContext("2d"); ctx.setTransform(720 / W, 0, 0, 1280 / H, 0, 0);
+      </div>`;
+    const cv = pg.querySelector("canvas"), ctx = cv.getContext("2d"); ctx.setTransform(720 / W, 0, 0, 1280 / H, 0, 0);
     pg._ctx = ctx;
     cv.onclick = (e) => {
       const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, reel = S.reels[i];
@@ -504,16 +539,22 @@ function openResults(focus = 0) {
     pg.querySelector('[data-a="text"]')?.addEventListener("click", () => { pause(true); openText(i); });
     pg.querySelector('[data-a="regen"]').onclick = async () => { const o = S.reels[i], r = o.aura != null ? makeAura(AU.A, AU.clips, AU.songData, o.variant + 3, o.n) : regenerate(master(), o, S.reels); await fontsFor(r.style, r.font).catch(() => {}); if (S.reels[i] !== o) return; S.reels[i] = r; count("generati", 1); refreshPage(i); play(i); };
     pg.querySelector('[data-a="save"]').onclick = () => { pause(true); saveReels([S.reels[i]]); };
+    pg.querySelector('[data-a="jump"]').onclick = () => openJump(i);
     still(i);
-  });
-  io?.disconnect();
-  io = new IntersectionObserver((es) => { if (document.querySelector("dialog[open]")) return; /* con un pannello aperto non parte niente sotto */ for (const e of es) if (e.isIntersecting && e.intersectionRatio > 0.6) play(+e.target.dataset.i); }, { root: $("#pager"), threshold: [0.6] });
-  document.querySelectorAll(".page").forEach((p) => io.observe(p));
-  $("#pager").scrollTop = focus * $("#pager").clientHeight;
 }
-const meta = (r) => `${Math.round(r.dur)} s · ${r.aura != null ? "aura💫" : r.font ? r.font[0] : styleName(r.style)}${S.blobs.has(r.id) ? " · salvato" : ""}`;
+/** Vai a un Reel preciso, senza scorrerli tutti. */
+function openJump(i) {
+  if (S.reels.length <= 12) return; pause(true);
+  $("#jumpLbl").textContent = `Da 1 a ${S.reels.length}`; $("#jumpNum").value = i + 1; $("#jump").showModal(); $("#jumpNum").select();
+}
+$("#jumpForm").onsubmit = (e) => { e.preventDefault(); const n = parseInt($("#jumpNum").value.replace(/\D/g, ""), 10); $("#jump").close(); if (n > 0) goTo(Math.min(n, S.reels.length) - 1); };
+$("#jumpNo").onclick = () => $("#jump").close();
+function goTo(i) { fillAround(i); $("#pager").scrollTop = i * $("#pager").clientHeight; if (P.i === i) play(i); }
+const meta = (r) => `${Math.round(r.dur)} s · ${r.aura != null ? "aura💫" : r.font ? r.font[0] : styleName(r.style)}${S.blobs.has(r.id) || r.saved ? " · salvato" : ""}`;
+/** Il Reel è cambiato: il video già esportato non vale più. */
+const changed = (r) => { S.blobs.delete(r.id); delete r.saved; };
 function refreshPage(i) {
-  const r = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
+  const r = S.reels[i], pg = pageAt(i); if (!pg) return saveSoon();
   pg.querySelector(".t").textContent = r.title || "Reel " + r.n;
   pg.querySelector(".m").textContent = meta(r);
   saveSoon(); // ogni modifica passa di qui
@@ -525,11 +566,13 @@ function trimVideos(keep) { if (PHONE) for (const [c, v] of videos) if (c !== ke
 const sheetClosed = () => new Promise((ok) => ($("#wordSheet").open ? $("#wordSheet").addEventListener("close", ok, { once: true }) : ok()));
 async function drawStill(i) {
   await sheetClosed(); // il pannello parola usa gli stessi video: mentre è aperto aspetto
-  const reel = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
-  const live = () => P.i === i && pg._live; if (live()) return; // pagina attiva già disegnata dall'anteprima o dal pannello: non la tocco, anche in pausa
+  const reel = S.reels[i], pg = pageAt(i); if (!pg) return;
+  await fontsFor(reel.style, reel.font).catch(() => {});
+  const live = () => pageAt(i) !== pg || (P.i === i && pg._live); if (live()) return; // pagina attiva già disegnata dall'anteprima o dal pannello: non la tocco, anche in pausa
   const t = (reel.words.find((w) => w.key)?.s ?? reel.words[0]?.s ?? 0.8) + 0.25, p = at(reel, t); trimVideos(p.clip); const v = videoFor(p.clip);
   await seek(v, Math.max(0, p.src)); if (live()) return;
   if ($("#wordSheet").open) return drawStill(i); // aperto nel frattempo: il video è già su un altro punto, rifaccio dopo
+  pg._still = true;
   if (v.readyState >= 2) return drawFrame(pg._ctx, reel, t, v, v.videoWidth, v.videoHeight);
   const c = await frameAt(files()[p.clip], p.src).catch(() => null); if (!live()) drawFrame(pg._ctx, reel, t, c, c?.width, c?.height);
 }
@@ -555,7 +598,7 @@ const P = { i: -1, actx: null, src: null, t0: 0, t: 0, playing: false, raf: 0, r
 async function play(i) {
   if (current !== "results") return;
   stopPlayer(false); const run = P.run; // se nel frattempo si mette in pausa (o si apre un pannello) non parto più
-  P.i = i; const reel = S.reels[i], pg = document.querySelector(`.page[data-i="${i}"]`); if (!pg) return;
+  P.i = i; const reel = S.reels[i], pg = pageAt(i); if (!pg) return;
   pg.querySelector(".paused").hidden = true;
   P.actx ||= new (window.AudioContext || window.webkitAudioContext)();
   P.actx.resume().catch(() => {});
@@ -600,7 +643,7 @@ async function play(i) {
 }
 function pause(showIcon) {
   stopPlayer(false);
-  const pg = document.querySelector(`.page[data-i="${P.i}"]`); if (pg && showIcon) pg.querySelector(".paused").hidden = false;
+  const pg = pageAt(P.i); if (pg && showIcon) pg.querySelector(".paused").hidden = false;
 }
 function stopPlayer(reset = true) {
   P.run++; P.playing = false; cancelAnimationFrame(P.raf);
@@ -623,7 +666,7 @@ function sources() { return S.mode === "video" ? [S.file] : S.mode === "aura" ? 
 /** Fotografia del lavoro adesso: da qui in poi le modifiche nuove non la toccano. */
 function snap() {
   const n = S.reels.length, name = (S.mode === "video" ? S.file : S.mode === "aura" ? AU.song : S.song).name || "";
-  const cv = document.querySelector('.page[data-i="0"] canvas');
+  const p0 = pageAt(0), cv = (p0?._live || p0?._still) && p0.querySelector("canvas"); // la prima pagina è vuota se si è andati avanti: tengo la miniatura di prima
   if (cv) try { const c = document.createElement("canvas"); c.width = 108; c.height = 192; c.getContext("2d").drawImage(cv, 0, 0, 108, 192); S.job.thumb = c.toDataURL("image/jpeg", 0.7); } catch {}
   return { row: { mode: S.mode, n, title: (S.mode !== "aura" && S.reels.find((r) => r.title)?.title) || name.replace(/\.[^.]+$/, "") || "Lavoro" }, blobs: new Map(S.blobs),
     data: structuredClone({ mode: S.mode, part: S.part, info: S.info, clipInfo: S.clipInfo, songFromVideo: S.mode === "aura" ? AU.songFromVideo : S.songFromVideo, words: S.words, an: S.mode === "aura" ? AU.songData.an : S.an,
@@ -693,7 +736,7 @@ async function openJob(id) {
       au = { A, clips: d.aura.clips.map((info, k) => ({ file: fs[k], info })), song, songFromVideo: d.songFromVideo, songData: { audio, an: d.an } };
       for (const r of d.reels) r.audio = makeAura(A, au.clips, au.songData, r.variant, r.n).audio;
     }
-    await loadFonts(); await Promise.all(d.reels.map((r) => fontsFor(r.style, r.font).catch(() => {}))); work.set(0.9);
+    await loadFonts(); if (d.reels.length > 12) await loadFontList(); await firstFonts(d.reels); work.set(0.9);
     if (sig.aborted) throw stopped();
     forgetSinks(); resetVideos(); if (au) Object.assign(AU, au);
     Object.assign(S, { mode: d.mode, part: d.part, info: d.info, words: d.words, an: d.an, audio, heard: null, reels: d.reels, blobs, job });
@@ -754,11 +797,11 @@ function openStyleSheet(i) {
   pause(false); styleFor = i;
   $("#styleList").innerHTML = Object.entries(STYLES).map(([k, s]) => `<button class="scard ${S.reels[i].style === k ? "on" : ""}" data-s="${k}"><canvas width="224" height="380"></canvas><span>${esc(s.name)}</span></button>`).join("")
     + `<button class="scard all" id="openLib2"><span class="allbox">2000 STILI<br/>2647 FONT</span><span>Tutti gli stili</span></button>`;
-  $("#openLib2").onclick = () => { $("#styleSheet").close(); const r = S.reels[styleFor]; openLib({ style: r.style, font: r.font }, (st, f) => { r.style = st || "urban"; r.font = f; asChosen(r); S.blobs.delete(r.id); fontsFor(r.style, r.font).then(() => { refreshPage(styleFor); play(styleFor); }); }); };
+  $("#openLib2").onclick = () => { $("#styleSheet").close(); const r = S.reels[styleFor]; openLib({ style: r.style, font: r.font }, (st, f) => { r.style = st || "urban"; r.font = f; asChosen(r); changed(r); fontsFor(r.style, r.font).then(() => { refreshPage(styleFor); play(styleFor); }); }); };
   document.querySelectorAll("#styleList .scard:not(.all)").forEach((b) => {
     const c = b.querySelector("canvas").getContext("2d"); c.setTransform(224 / W, 0, 0, 380 / H, 0, 0); fontsFor(b.dataset.s).catch(() => {}).then(() => drawSample(c, b.dataset.s, 1.2, S.poster));
     b.onclick = () => {
-      const r = S.reels[styleFor]; r.style = b.dataset.s; r.font = null; asChosen(r); S.blobs.delete(r.id);
+      const r = S.reels[styleFor]; r.style = b.dataset.s; r.font = null; asChosen(r); changed(r);
       document.querySelectorAll("#styleList .scard").forEach((x) => x.classList.toggle("on", x === b));
       const n = styleFor; fontsFor(r.style).catch(() => {}).then(() => { refreshPage(n); play(n); });
     };
@@ -804,11 +847,11 @@ function hearWord() {
   hearSrc = P.actx.createBufferSource(); hearSrc.buffer = buf; hearSrc.connect(P.actx.destination); hearSrc.start(0, a, Math.max(0.1, b - a));
 }
 function edit(f) {
-  const r = S.reels[wSel.i], w = r.words[wSel.wi]; f(w); S.blobs.delete(r.id);
+  const r = S.reels[wSel.i], w = r.words[wSel.wi]; f(w); changed(r);
   document.querySelectorAll("#wColors button").forEach((b) => b.classList.toggle("on", b.dataset.c === w.color));
   $("#wReset").hidden = !(w.color || (w.scale && w.scale !== 1) || w.dy); drawSel();
 }
-function drawSel() { const r = S.reels[wSel.i], w = r.words[wSel.wi], pg = document.querySelector(`.page[data-i="${wSel.i}"]`); pg._live = true; P.t = w.s + 0.3; const p = at(r, P.t), v = videoFor(p.clip); drawFrame(pg._ctx, r, P.t, v.readyState >= 2 ? v : null, v.videoWidth, v.videoHeight);
+function drawSel() { const r = S.reels[wSel.i], w = r.words[wSel.wi], pg = pageAt(wSel.i); pg._live = true; P.t = w.s + 0.3; const p = at(r, P.t), v = videoFor(p.clip); drawFrame(pg._ctx, r, P.t, v.readyState >= 2 ? v : null, v.videoWidth, v.videoHeight);
   if (v.readyState < 2 || Math.abs(v.currentTime - p.src) > 0.2) seek(v, Math.max(0, p.src)).then(() => { if (wSel && $("#wordSheet").open && v.readyState >= 2 && Math.abs(v.currentTime - p.src) < 0.2) drawSel(); }); }
 $("#wText").oninput = (e) => { edit((w) => (w.w = e.target.value)); if (S.reels[wSel.i].words[wSel.wi].d) { sure(wSel.i, wSel.wi); altUi(); } };
 $("#wScale").oninput = (e) => edit((w) => (w.scale = +e.target.value));
@@ -867,7 +910,7 @@ $("#tSave").onclick = () => {
     for (let n = P.length - 1; n >= 0; n--) { const inp = document.querySelector(`#tLines input[data-p="${n}"]`), before = P[n].map((k) => r.words[k].w).join(" ");
       if (!inp || inp.value.trim() === before) continue; const nw = rewrite(r, P[n], inp.value); if (!nw) continue; nw[0].ls = true; ws.splice(P[n][0], P[n].length, ...nw); }
     r.words = ws; }
-  r.title = r.words.slice(0, 6).map((w) => w.w).join(" "); S.blobs.delete(r.id); spread();
+  r.title = r.words.slice(0, 6).map((w) => w.w).join(" "); changed(r); spread();
   $("#textSheet").close();
   if (long) toast(`Il testo è troppo lungo per un Reel di ${Math.round(r.dur)} secondi: incolla solo le parole di questo pezzo.`, 7000);
   else toast("Testo aggiornato. Le correzioni le ricordo per la prossima volta.");
@@ -876,38 +919,103 @@ $("#tSave").onclick = () => {
 function spread() {
   if (S.words?.length) S.words = applyDict(S.words);
   if (S.heard?.length) S.heard = applyDict(S.heard);
-  S.reels.forEach((r, k) => { if (k === tSel?.i && $("#textSheet").open) return; const nw = applyDict(r.words); if (nw.map((w) => w.w).join(" ") !== r.words.map((w) => w.w).join(" ")) { r.words = nw; S.blobs.delete(r.id); refreshPage(k); } });
+  S.reels.forEach((r, k) => { if (k === tSel?.i && $("#textSheet").open) return; const nw = applyDict(r.words); if (nw.map((w) => w.w).join(" ") !== r.words.map((w) => w.w).join(" ")) { r.words = nw; changed(r); refreshPage(k); } });
 }
 
 // ── Salva
-async function render(reel, onP, signal) {
+const KEEP = 12; // video già pronti che tengo da parte: gli altri si rifanno quando servono
+async function render(reel, onP, signal, keep = true) {
   if (S.blobs.has(reel.id)) { onP(1); return S.blobs.get(reel.id); }
   await loadFonts(); await fontsFor(reel.style, reel.font).catch(() => {});
   const blob = await exportReel(reel, files(), S.audio, onP, signal);
-  S.blobs.set(reel.id, blob); saveSoon(); return blob;
+  if (!keep) return blob;
+  S.blobs.set(reel.id, blob); while (S.blobs.size > KEEP) S.blobs.delete(S.blobs.keys().next().value);
+  saveSoon(); return blob;
 }
-let toShare = [];
+let toShare = [], afterShare = null; // toShare: [Reel, video]
+const fileOf = (r, blob) => new File([blob], `REEL MAKER ${S.reels.length > 99 ? String(r.n).padStart(4, "0") : r.n}.mp4`, { type: "video/mp4" });
+const download = (f) => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
 async function saveReels(reels) {
   exp.on(reels.length > 1 ? `Reel 1 di ${reels.length}` : "Preparo il Reel");
   try {
-    let fresh = 0;
-    for (const [k, r] of reels.entries()) { if (!S.blobs.has(r.id)) fresh++; await render(r, (p) => exp.set((k + p) / reels.length, reels.length > 1 ? `Reel ${k + 1} di ${reels.length}` : "Preparo il Reel"), abort.signal); }
+    let fresh = 0; const got = [];
+    for (const [k, r] of reels.entries()) { if (!S.blobs.has(r.id)) fresh++; got.push([r, await render(r, (p) => exp.set((k + p) / reels.length, reels.length > 1 ? `Reel ${k + 1} di ${reels.length}` : "Preparo il Reel"), abort.signal)]); }
     exp.off(); if (fresh) count("salvati", fresh);
     reels.forEach((r) => refreshPage(S.reels.indexOf(r)));
-    toShare = reels;
+    toShare = got; afterShare = null; $("#readyClose").textContent = "Chiudi";
     $("#readyTitle").textContent = reels.length > 1 ? `${reels.length} REEL PRONTI` : "REEL PRONTO";
     $("#readyText").textContent = IOS ? "Tocca «Salva nelle Foto», poi «Salva video»." : "Tocca per scaricarlo o mandarlo.";
     $("#ready").showModal();
   } catch (e) { exp.off(); fail(e, "Esportazione non riuscita."); }
 }
-$("#saveAll").onclick = async () => { pause(false); if (await ask(`Salvare tutti i ${S.reels.length} Reel?`, "Salva nelle Foto")) saveReels(S.reels); };
-$("#readyClose").onclick = () => $("#ready").close();
+$("#saveAll").onclick = async () => { pause(false); if (S.reels.length > KEEP) return openBulk(); if (await ask(`Salvare tutti i ${S.reels.length} Reel?`, "Salva nelle Foto")) saveReels(S.reels); };
+$("#readyClose").onclick = () => { $("#ready").close(); const f = afterShare; afterShare = null; toShare = []; f?.(false); };
 $("#readyShare").onclick = async () => {
-  const fs = toShare.map((r) => new File([S.blobs.get(r.id)], `REEL MAKER ${r.n}.mp4`, { type: "video/mp4" }));
-  $("#ready").close();
-  try { if (navigator.canShare?.({ files: fs })) { await navigator.share({ files: fs }); toast("Salvato ✓"); return; } } catch (e) { if (e.name === "AbortError") return; }
-  for (const f of fs) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  const fs = toShare.map(([r, b]) => fileOf(r, b)), next = afterShare;
+  if (!next) $("#ready").close(); // a gruppi resta aperto finché il gruppo non è salvato
+  try { if (navigator.canShare?.({ files: fs })) { await navigator.share({ files: fs }); if (next) { afterShare = null; toShare = []; $("#ready").close(); return next(true); } toast("Salvato ✓"); return; } } catch (e) { if (e.name === "AbortError") return; }
+  fs.forEach(download); if (next) { afterShare = null; toShare = []; $("#ready").close(); next(true); }
 };
+
+// ── Salva tanti Reel: uno alla volta, ognuno esce dalla memoria appena è salvato.
+const GROUP = 10; // iPhone vuole un tocco per ogni salvataggio nelle Foto: li do a gruppi
+const FOLDER = !PHONE && "showDirectoryPicker" in window;
+const num = (id) => Math.max(1, Math.min(S.reels.length, parseInt($(id).value.replace(/\D/g, ""), 10) || 1));
+let pace = 0; // secondi di lavoro per ogni secondo di Reel, misurati qui
+const mins = (s) => (s < 90 ? "circa 1 minuto" : s < 5400 ? `circa ${Math.round(s / 60)} minuti` : `circa ${Math.round(s / 360) / 10} ore`.replace(".", ","));
+function openBulk() {
+  const first = S.reels.findIndex((r) => !r.saved);
+  $("#bulkFrom").value = first < 0 ? 1 : first + 1; $("#bulkTo").value = S.reels.length;
+  $("#bulkHow").textContent = FOLDER ? "Scegli una cartella: ci metto i video uno dopo l'altro, da solo. Lascia aperta questa pagina."
+    : IOS ? `Li preparo a gruppi di ${GROUP}: a ogni gruppo tocchi «Salva nelle Foto». Tieni l'app aperta e lo schermo acceso.`
+    : "Li scarico uno dopo l'altro. Se il browser chiede di scaricare più file, tocca «Consenti». Lascia aperta questa pagina.";
+  bulkUi(); $("#bulk").showModal();
+}
+function bulkUi() {
+  const a = num("#bulkFrom"), b = Math.max(a, num("#bulkTo")), list = S.reels.slice(a - 1, b), done = S.reels.filter((r) => r.saved).length, secs = list.reduce((n, r) => n + r.dur, 0);
+  $("#bulkGo").textContent = `Salva ${list.length} Reel`;
+  const gb = (secs * 0.9) / 1000; // 7,2 Mbit al secondo
+  $("#bulkInfo").textContent = `Spazio: circa ${gb >= 1 ? gb.toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(gb * 1000)) + " MB"}${pace ? `. Tempo: ${mins(secs * pace)}` : ""}.${done ? ` Già salvati: ${done}.` : ""}`;
+}
+$("#bulkFrom").oninput = $("#bulkTo").oninput = bulkUi;
+$("#bulkNo").onclick = () => $("#bulk").close();
+$("#bulkGo").onclick = async () => {
+  const a = num("#bulkFrom"), b = Math.max(a, num("#bulkTo")), list = S.reels.slice(a - 1, b); let dir = null;
+  if (FOLDER) { try { dir = await window.showDirectoryPicker({ mode: "readwrite", id: "reelmaker" }); } catch (e) { if (e.name === "AbortError") return; } }
+  $("#bulk").close(); saveMany(list, dir);
+};
+async function saveMany(list, dir) {
+  const bad = []; let ok = 0, group = [], spent = 0, secs = 0; const total = list.length, left = list.reduce((n, r) => n + r.dur, 0);
+  const saved = (r) => { r.saved = true; ok++; const i = S.reels.indexOf(r); refreshPage(i); }; // resta segnato anche se il telefono chiude l'app a metà
+  const lbl = (k) => `Reel ${k + 1} di ${total}${secs ? ` · ancora ${mins((left - secs) * (spent / secs))}` : ""}`;
+  exp.on(lbl(0)); const sig = abort.signal;
+  try {
+    for (const [k, r] of list.entries()) {
+      const t = performance.now(); let blob = null;
+      for (let q = 0; q < 2 && !blob; q++) try { blob = await render(r, (p) => exp.set((k + p) / total, lbl(k)), sig, false); } catch (e) { if (e.name === "AbortError") throw e; console.warn("Reel", r.n, e); }
+      if (sig.aborted) throw stopped();
+      spent += (performance.now() - t) / 1000; secs += r.dur; pace = spent / secs;
+      if (!blob) { bad.push(r.n); if (bad.length >= 5 && !ok && !group.length) throw new Error("Non riesco a creare i video su questo dispositivo."); }
+      else if (dir) { const f = fileOf(r, blob), w = await (await dir.getFileHandle(f.name, { create: true })).createWritable(); await w.write(f); await w.close(); saved(r); }
+      else if (IOS) group.push([r, blob]);
+      else { download(fileOf(r, blob)); saved(r); await new Promise((go) => setTimeout(go, 1200)); } // troppo ravvicinati il browser ne perde qualcuno
+      if (group.length && (group.length === GROUP || k === total - 1)) {
+        toShare = group; group = [];
+        $("#readyTitle").textContent = `REEL ${toShare[0][0].n}-${toShare[toShare.length - 1][0].n} PRONTI`; $("#readyClose").textContent = "Fermati qui";
+        $("#readyText").textContent = `Tocca «Salva nelle Foto», poi «Salva video».${k < total - 1 ? " Poi preparo i prossimi." : ""}`;
+        const rs = toShare.map(([x]) => x); $("#ready").showModal();
+        if (!(await new Promise((go) => (afterShare = go)))) throw stopped();
+        rs.forEach(saved);
+      }
+    }
+    exp.off(); toast(bad.length ? `${ok} Reel salvati. Non riusciti: ${bad.slice(0, 8).join(", ")}${bad.length > 8 ? "…" : ""}.` : dir || IOS ? `${ok} Reel salvati ✓` : `${ok} Reel scaricati: controlla che nella cartella Download ci siano tutti, sono numerati.`, 8000);
+  } catch (e) {
+    exp.off();
+    if (e.name === "AbortError") toast(ok ? `Fermato: ${ok} Reel già salvati. Con «Salva tutti» riparti da lì.` : "Fermato.", 6000);
+    else fail(e, "Salvataggio interrotto."), ok && toast(`${ok} Reel sono già salvati: con «Salva tutti» riparti da lì.`, 7000);
+  }
+  if (ok) { count("salvati", ok); saveSoon(); }
+}
 
 // ── PUBBLICA (Marimar), come MarimarSheet dell'app
 let pubErr = "", confirmNow = false, pubLoading = false;
@@ -983,7 +1091,7 @@ async function go() {
   $("#pub").close();
   exp.on("Preparo i Reel");
   try {
-    const n = await send(S.reels, (r, onP) => render(r, onP, abort.signal), (p, t) => exp.set(p, t));
+    const n = await send(S.reels, (r, onP) => render(r, onP, abort.signal, S.reels.length <= KEEP), (p, t) => exp.set(p, t));
     exp.off();
     count("pubblicati", n, { quando: M.quando, profili: M.picked.map(label), reti: [...M.networks] });
     toast(n ? (M.quando === "bozze" ? `${n} post nelle bozze di Marimar ✓` : M.quando === "subito" ? `${n} post in uscita ✓` : `${n} post programmati ✓`) : "Niente da mandare.", 4000);

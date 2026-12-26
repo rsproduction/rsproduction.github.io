@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block" />
-  <link rel="stylesheet" href="app.css?v=20" />
+  <link rel="stylesheet" href="app.css?v=21" />
   <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
 </head>
 <body>
@@ -105,10 +105,15 @@
         <p class="wide t22 px">Lo stile</p>
         <div class="hscroll" id="styles"></div>
       </div>
+      <div class="block">
+        <p class="wide t22">Quanti Reel</p>
+        <div class="howmany"><button id="cMinus" aria-label="Uno in meno">−</button><input id="cNum" class="wide" inputmode="numeric" pattern="[0-9]*" maxlength="4" value="6" aria-label="Quanti Reel" /><button id="cPlus" aria-label="Uno in più">+</button></div>
+        <div class="quick" id="cQuick"><button data-n="6">6</button><button data-n="20">20</button><button data-n="50">50</button><button data-n="100">100</button><button data-n="1000">1000</button></div>
+        <p class="sub">Scrivi il numero che vuoi: ogni Reel esce diverso.</p>
+      </div>
       <details class="regs">
         <summary>Regolazioni<svg><use href="#i-chev-down"/></svg></summary>
         <div class="regs-body">
-          <div class="stepper"><span id="countLbl">Reel da creare: 6</span><span><button id="cMinus">−</button><button id="cPlus">+</button></span></div>
           <div class="seg" id="durSeg"><button data-d="15" class="on">Fino a 15 s</button><button data-d="30">15-30 s</button><button data-d="60">30-60 s</button></div>
           <label class="sl">Energia degli effetti<input type="range" id="intensity" min="0" max="1" step="0.05" value="0.7" /></label>
           <label class="tog">Tagli a tempo di musica<input type="checkbox" id="beatSync" checked /><i></i></label>
@@ -265,6 +270,27 @@
     <button class="abtn muted" id="askNo">Annulla</button>
   </dialog>
 
+  <!-- VAI AL REEL -->
+  <dialog class="alert" id="jump">
+    <form id="jumpForm">
+      <p class="wide t20">VAI AL REEL</p>
+      <p class="sub" id="jumpLbl"></p>
+      <input id="jumpNum" class="field numfield" inputmode="numeric" pattern="[0-9]*" maxlength="4" aria-label="Numero del Reel" />
+      <button class="big" type="submit">Vai</button>
+      <button class="abtn muted" type="button" id="jumpNo">Annulla</button>
+    </form>
+  </dialog>
+
+  <!-- SALVA TANTI REEL -->
+  <dialog class="alert" id="bulk">
+    <p class="wide t20">SALVA I REEL</p>
+    <div class="fromto"><label>Dal<input id="bulkFrom" class="field numfield" inputmode="numeric" pattern="[0-9]*" maxlength="4" /></label><label>al<input id="bulkTo" class="field numfield" inputmode="numeric" pattern="[0-9]*" maxlength="4" /></label></div>
+    <p class="sub" id="bulkHow"></p>
+    <p class="sub" id="bulkInfo"></p>
+    <button class="big" id="bulkGo">Salva</button>
+    <button class="abtn muted" id="bulkNo">Annulla</button>
+  </dialog>
+
   <!-- PRONTO DA SALVARE -->
   <dialog class="alert" id="ready">
     <p class="wide t20" id="readyTitle">PRONTO</p>
@@ -282,6 +308,6 @@
   </div>
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="app.js?v=20"></script>
+  <script type="module" src="app.js?v=21"></script>
 </body>
 </html>

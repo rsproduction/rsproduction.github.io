@@ -82,6 +82,7 @@ export async function exportReel(reel, files, audio, onProgress = () => {}, sign
     await audioDone;
     await output.finalize();
   } catch (e) { await output.cancel().catch(() => {}); throw e; }
+  finally { canvas.width = canvas.height = 0; } // con tanti Reel di fila la memoria va liberata subito
   onProgress(1);
   return new Blob([output.target.buffer], { type: "video/mp4" });
 }

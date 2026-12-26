@@ -29,7 +29,7 @@ export const M = {
   sent: new Set(LS.get("inviati", [])),
   save() {
     LS.set("profili", [...this.chosen]); LS.set("aTutti", this.toAll); LS.set("reti", [...this.networks]);
-    LS.set("didascalia", this.caption); LS.set("quando", this.quando); LS.set("ogni", this.everyHours); LS.set("inviati", [...this.sent].slice(-2000));
+    LS.set("didascalia", this.caption); LS.set("quando", this.quando); LS.set("ogni", this.everyHours); LS.set("inviati", [...this.sent].slice(-20000));
   },
   get picked() { return this.brands.filter((b) => this.chosen.has(b.id)); },
   nets(b) { const c = b.connections || []; return ORDER.filter((n) => c.some((x) => x.network === n)); },
@@ -68,6 +68,11 @@ async function call(path, { method = "GET", json, form, idem } = {}) {
   throw new Fail(d?.error?.message || `Marimar ha risposto con l'errore ${r.status}.`);
 }
 
+/** Tanti post di fila: se Marimar chiede di rallentare aspetto e riprovo, senza perdere quelli già mandati. */
+async function patient(progress, path, opt) {
+  for (let k = 0; ; k++) try { return await call(path, opt); } catch (e) { if (k >= 5 || !/Troppe richieste/.test(e.message)) throw e; progress("Marimar chiede di rallentare: aspetto un minuto"); await new Promise((ok) => setTimeout(ok, 60000)); }
+}
+
 export async function connect(t) {
   // copiando può arrivare altro testo attorno («Bearer», virgolette, parole dopo): il token finisce al primo spazio, virgoletta o parentesi
   t = (t || "").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").match(/mrm_[^\s"'`,;()<>[\]{}\u0080-\uFFFF]+/)?.[0] || "";
@@ -97,7 +102,7 @@ async function slots(n, brand) {
   const cells = bt?.best?.length ? bt.best : [{ dayOfWeek: 0, hour: 18 }, { dayOfWeek: 0, hour: 13 }];
   // ore nel fuso del profilo: approssimo con il fuso del telefono (di solito coincide: Europe/Rome)
   const out = []; const day = new Date(); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() + 1);
-  for (let guard = 0; out.length < n && guard < 120; guard++) {
+  for (let guard = 0; out.length < n && guard < Math.max(120, n * 7); guard++) {
     const wd = ((day.getDay() + 6) % 7) + 1; // 1 = lunedì
     for (const c of cells.filter((c) => c.dayOfWeek === 0 || c.dayOfWeek === wd).sort((a, b) => a.hour - b.hour)) if (out.length < n) { const d = new Date(day); d.setHours(c.hour); out.push(d); }
     day.setDate(day.getDate() + 1);
@@ -127,7 +132,7 @@ export async function send(reels, exportFn, progress) {
       const fd = new FormData(); fd.append("file", new File([blob], `REEL MAKER ${r.n}.mp4`, { type: "video/mp4" }));
       let media;
       for (let tries = 0; ; tries++) {
-        try { media = await call(`brands/${b.id}/media`, { method: "POST", form: fd }); break; }
+        try { media = await patient((x) => progress((n + 0.6) / total, x), `brands/${b.id}/media`, { method: "POST", form: fd }); break; }
         catch (e) { if (tries >= 2 || !/Connessione/.test(e.message)) throw e; await new Promise((ok) => setTimeout(ok, 3000)); }
       }
       if (media?.conversionError) throw new Fail("Marimar non riesce a convertire il video: " + media.conversionError);
@@ -140,7 +145,7 @@ export async function send(reels, exportFn, progress) {
       if (M.quando === "bozze") body.status = "draft";
       else if (M.quando === "subito") body.publishNow = true;
       else { const i = used[b.id] || 0; used[b.id] = i + 1; const d = when[b.id]?.[i] || M.start || new Date(); body.status = "scheduled"; body.publishAt = new Date(Math.max(d.getTime(), Date.now() + 180e3)).toISOString(); }
-      await call(`brands/${b.id}/posts`, { method: "POST", json: body, idem: `reelmaker-${M.key(r, b.id)}` });
+      await patient((x) => progress((n + 0.9) / total, x), `brands/${b.id}/posts`, { method: "POST", json: body, idem: `reelmaker-${M.key(r, b.id)}` });
       M.sent.add(M.key(r, b.id)); M.save(); n++; M.lastSent = n;
       progress(n / total, `Inviato ${n} di ${total}`);
     }

@@ -31,7 +31,7 @@ export function styleOf(id, font) {
 export const styleName = (id) => (STYLES[id] || (typeof id === "string" && id[0] === "t" && preset(+id.slice(1))) || STYLES.urban).name;
 /** Stile di questo Reel con i suoi colori. */
 function lookOf(reel) {
-  const st = { stretch: 1, neon: ["#ff5a6e", "#6f9bff"], ...styleOf(reel.style, reel.font) }, p = reel.pal != null && PALS[reel.pal];
+  const st = { stretch: 1, neon: ["#ff5a6e", "#6f9bff"], ...styleOf(reel.style, reel.font) }, p = reel.pal != null && (Array.isArray(reel.pal) ? reel.pal : PALS[reel.pal]);
   return p ? { ...st, keyColor: p[0], keyGlow: p[1], neon: [p[0], p[2]] } : st;
 }
 /** Carica i font che servono a uno stile (i 2000 usano i font Google a richiesta). */

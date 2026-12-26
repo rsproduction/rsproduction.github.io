@@ -10,10 +10,18 @@ let uid = 0;
  * m = { mode: "video"|"montaggio", dur, an, words, clips: [{duration}], style }
  * I tempi del Reel partono da 0; `a` è dove inizia nel "master" (pezzo di video scelto o canzone).
  */
-export function makeReels(m, count = 6, seed = Date.now() % 100000) {
-  const wins = windows(m, count, seed), R = recipes(m, count, seed), share = m.clips.map(() => []); // share: pezzi di clip già usati dagli altri Reel
-  return wins.map((w, i) => plan(m, w.a, w.b, seed + i * 101, i + 1, R[i], share));
+export async function makeReels(m, count = 6, seed = Date.now() % 100000, onP = () => {}, signal) {
+  let t = performance.now();
+  const rest = async (p) => { if (performance.now() - t < 24) return; onP(p); await new Promise((ok) => setTimeout(ok)); if (signal?.aborted) throw new DOMException("Annullato", "AbortError"); t = performance.now(); }; // lascio respirare la pagina
+  const wins = count > FEW ? await windowsMany(m, count, seed, rest) : windows(m, count, seed), R = recipes(m, count, seed), share = m.clips.map(() => []); // share: pezzi di clip già usati dagli altri Reel
+  const out = [];
+  for (const [i, w] of wins.entries()) {
+    out.push(plan(m, w.a, w.b, seed + i * 101, i + 1, R[i], share));
+    await rest(0.7 + (out.length / count) * 0.3);
+  }
+  return out;
 }
+const FEW = 12;
 
 /** Un Reel nuovo: altri tagli, altra composizione, altri colori e (quando si può) altro pezzo. Lo stile cambia solo se non l'hai scelto tu. */
 export function regenerate(m, reel, others = [], seed = Date.now() % 100000) {
@@ -21,7 +29,8 @@ export function regenerate(m, reel, others = [], seed = Date.now() % 100000) {
   const share = m.clips.map((_, c) => reel.segs.filter((s) => s.clip === c).map((s) => s.src)); // non riparte dagli stessi momenti
   // testo incollato a mano in questo Reel: resta sullo stesso pezzo con le sue parole, cambia tutto il resto
   if (reel.own) { const words = reel.words.map((w) => ({ ...w, s: w.s + reel.a, e: w.e + reel.a })); return { ...plan({ ...mm, words }, reel.a, reel.b, seed, reel.n, rec, share), own: true }; }
-  const w = windows(m, 1, seed, others.length ? others : [reel])[0] || reel;
+  const near = others.length > 40 ? [reel, ...others.filter((x) => x !== reel).sort((x, y) => Math.abs(x.n - reel.n) - Math.abs(y.n - reel.n)).slice(0, 40)] : others; // con tanti Reel confronto i vicini
+  const w = windows(m, 1, seed, near.length ? near : [reel])[0] || reel;
   return plan(mm, w.a, w.b, seed, reel.n, rec, share);
 }
 
@@ -64,6 +73,46 @@ function windows(m, count, seed, avoid = []) {
   }
   return made;
 }
+/**
+ * Tanti Reel: i primi 12 scelti come sempre, poi un elenco di tutti i pezzi possibili. Ogni volta prendo quello con secondi e parole meno usati,
+ * e lo stesso pezzo torna solo quando sono finiti tutti gli altri.
+ */
+async function windowsMany(m, count, seed, rest) {
+  const made = windows(m, FEW, seed), { dur, an } = m; let [lo, hi] = span(m);
+  if (hi === 15) lo = Math.min(lo, Math.max(5, dur * 0.6));
+  if (dur - lo < 1.5) return Array.from({ length: count }, () => ({ a: 0, b: dur }));
+  hi = Math.min(hi, dur);
+  const r = rng(seed + 5), W = m.words, beats = an.beats.length > 8 ? an.beats : Array.from({ length: Math.floor(dur * 2) }, (_, i) => i * 0.5);
+  // inizi possibili: frasi (le migliori), parole, beat
+  const from = new Map(), add = (t, k) => { t = Math.max(0, t); const q = Math.round(t * 5); if (t + lo <= dur && !from.has(q)) from.set(q, { a: t, k }); };
+  W.forEach((w, i) => { if (!i || w.ls || w.s - W[i - 1].e > 0.45) add(w.s - 0.25, 0); });
+  W.forEach((w) => add(w.s - 0.12, 0.35)); beats.forEach((t) => add(t, W.length ? 0.45 : 0));
+  let S = [...from.values()]; if (S.length > 1500) { const every = S.length / 1500; S = Array.from({ length: 1500 }, (_, i) => S[Math.floor(i * every)]); }
+  // contatori: quante volte è già uscito ogni mezzo secondo e ogni gruppo di tre parole
+  const N = Math.ceil(dur * 2) + 1, use = new Float64Array(N), sumU = new Float64Array(N + 1), sumE = new Float64Array(N + 1);
+  for (let i = 0; i < N; i++) sumE[i + 1] = sumE[i] + energyAt(an, i / 2);
+  const T = W.map((w) => low(w.w)), ids = new Map(), tri = T.map((_, i) => { const g = T.slice(i, i + 3).join(" "); if (!ids.has(g)) ids.set(g, ids.size); return ids.get(g); });
+  const useT = new Float64Array(ids.size), sumT = new Float64Array(W.length + 1), heads = new Map(), done = new Map();
+  const first = (t) => { let x = 0, y = W.length; while (x < y) { const h = (x + y) >> 1; W[h].s < t ? (x = h + 1) : (y = h); } return x; };
+  const cand = (a, b, k) => { const i = first(a - 0.05), j = first(b - 0.15); return { a, b, k, i, j, u: Math.floor(a * 2), v: Math.min(N, Math.ceil(b * 2)), head: T.slice(i, Math.min(j, i + 4)).join(" "), key: `${Math.round(a * 5)}-${Math.round(b * 5)}` }; };
+  const C = new Map(), steps = Math.max(5, Math.min(14, Math.ceil((count * 1.6) / Math.max(1, S.length)) + 4));
+  for (const s of S) for (let q = 0; q < steps; q++) { const L = lo + ((hi - lo) * q) / (steps - 1); if (s.a + L > dur + 0.05) break; const b = Math.min(dur, snap(beats, s.a + L) ?? s.a + L); if (b - s.a < lo * 0.85) continue; const c = cand(s.a, b, s.k); if (!C.has(c.key)) C.set(c.key, c); }
+  const list = [...C.values()];
+  const take = (c) => { for (let i = c.u; i < c.v; i++) use[i]++; for (let i = c.i; i < c.j; i++) useT[tri[i]]++; heads.set(c.head, (heads.get(c.head) || 0) + 1); done.set(c.key, (done.get(c.key) || 0) + 1); };
+  made.forEach((w) => take(cand(w.a, w.b, 0)));
+  while (made.length < count && list.length) {
+    for (let i = 0; i < N; i++) sumU[i + 1] = sumU[i] + use[i]; for (let i = 0; i < W.length; i++) sumT[i + 1] = sumT[i] + useT[tri[i]];
+    const mu = sumU[N] / N || 1, mt = sumT[W.length] / Math.max(1, W.length) || 1, mh = made.length / Math.max(1, heads.size); let best = null, bv = -1e9;
+    for (const c of list) {
+      const n = c.v - c.u, k = c.j - c.i;
+      const v = ((sumE[c.v] - sumE[c.u]) / n) * 0.5 + Math.min(0.5, (k / (c.b - c.a)) * 0.15) - ((sumU[c.v] - sumU[c.u]) / n / mu) * 0.5 - (k ? ((sumT[c.j] - sumT[c.i]) / k / mt) * 0.4 : 0) - (k ? ((heads.get(c.head) || 0) / mh) * 0.6 : 0) - c.k - (done.get(c.key) || 0) * 20 + r() * 0.25;
+      if (v > bv) { bv = v; best = c; }
+    }
+    take(best); made.push({ a: best.a, b: best.b }); await rest((made.length / count) * 0.7);
+  }
+  while (made.length < count) made.push({ ...made[made.length % FEW] });
+  return made;
+}
 const snap = (beats, t) => { let b = null; for (const x of beats) if (Math.abs(x - t) < 0.6 && (b === null || Math.abs(x - t) < Math.abs(b - t))) b = x; return b; };
 
 // inquadrature del video unico: [zoom dei pezzi in fila, deriva lenta (+ avvicina, - allontana)]
@@ -99,7 +148,7 @@ export function plan(m, a, b, seed, n, rec, share) {
       const c = pool[Math.floor(r() * pool.length)]; last = c;
       const cd = m.clips[c].duration, speed = len > 1.6 && e > 0.5 && r() < 0.5 ? 0.5 : 1, need = len * speed;
       // dentro la clip: il momento più lontano da quelli già visti
-      let src = 0, far = -1; if (cd > need + 0.2) for (let q = 0; q < 8; q++) { const x = 0.1 + r() * (cd - need - 0.2), d = Math.min(1e6, ...share[c].map((u) => Math.abs(u - x))); if (d > far) { far = d; src = x; } }
+      let src = 0, far = -1; if (cd > need + 0.2) for (let q = 0; q < 8; q++) { const x = 0.1 + r() * (cd - need - 0.2), d = share[c].slice(-60).reduce((n, u) => Math.min(n, Math.abs(u - x)), 1e6); if (d > far) { far = d; src = x; } }
       share[c].push(src); seg.clip = c; seg.speed = speed; seg.src = src;
       seg.zoom = (rec.cam === "stretto" ? 1.16 : 1) + r() * 0.08; seg.dr = drift * 0.7;
     } else {

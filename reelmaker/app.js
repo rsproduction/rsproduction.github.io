@@ -593,7 +593,7 @@ function fillPage(i) {
         ${r.aura != null ? "" : `<button class="act" data-a="style"><span>${ico("text")}</span>Stile</button>`}
         ${r.aura != null ? "" : `<button class="act" data-a="text"><span>${ico("quote")}</span>Testo</button>`}
         ${r.whole ? "" : `<button class="act" data-a="regen"><span>${ico("regen")}</span>Rigenera</button>`}
-        ${S.simple && r.aura == null ? `<button class="act" data-a="fc"><span>${ico("clap")}</span>Final Cut</button>` : ""}
+        <button class="act" data-a="fc"><span>${ico("clap")}</span>Apri in</button>
         <button class="act save" data-a="save"><span>${ico("down")}</span>Salva</button>
       </div>`;
     const cv = pg.querySelector("canvas"), ctx = cv.getContext("2d"); ctx.setTransform(720 / W, 0, 0, 1280 / H, 0, 0);
@@ -609,7 +609,7 @@ function fillPage(i) {
     pg.querySelector('[data-a="style"]')?.addEventListener("click", () => openStyleSheet(i));
     pg.querySelector('[data-a="text"]')?.addEventListener("click", () => { pause(true); openText(i); });
     const regen = pg.querySelector('[data-a="regen"]'); if (regen) regen.onclick = async () => { const o = S.reels[i], r = o.aura != null ? makeAura(AU.A, AU.clips, AU.songData, o.variant + 3, o.n) : regenerate(master(), o, S.reels); await fontsFor(r.style, r.font).catch(() => {}); if (S.reels[i] !== o) return; S.reels[i] = r; count("generati", 1); refreshPage(i); play(i); };
-    pg.querySelector('[data-a="fc"]')?.addEventListener("click", () => { pause(true); toFinalCut(S.reels[i]); });
+    pg.querySelector('[data-a="fc"]')?.addEventListener("click", () => { pause(true); inReel = S.reels[i]; $("#inDlg").showModal(); });
     pg.querySelector('[data-a="save"]').onclick = () => { pause(true); saveReels([S.reels[i]]); };
     pg.querySelector('[data-a="jump"]').onclick = () => openJump(i);
     still(i);
@@ -1328,22 +1328,25 @@ async function saveReels(reels) {
     $("#ready").showModal();
   } catch (e) { exp.off(); fail(e, "Esportazione non riuscita."); }
 }
-// ── Apri in Final Cut: uno zip con progetto, video originali e carattere. Lo apri dal Mac.
-let fcFile = null;
-async function toFinalCut(r) {
-  exp.on("Preparo il progetto Final Cut");
+// ── Apri in Final Cut, Premiere o After Effects: uno zip con progetto, video originali e carattere. Lo apri dal computer.
+let fcFile = null, inReel = null;
+const APPN = { fcp: "Final Cut", premiere: "Premiere", ae: "After Effects" };
+$("#inNo").onclick = () => $("#inDlg").close();
+document.querySelectorAll("#inDlg [data-app]").forEach((b) => (b.onclick = () => { $("#inDlg").close(); toEditor(b.dataset.app, inReel); }));
+async function toEditor(app, r) {
+  const lbl = `Preparo il progetto ${APPN[app]}`; exp.on(lbl);
   try {
-    const src = files()[r.segs[0].clip]?.name?.replace(/\.[^.]+$/, ""), z = await (await import("./fcp.js")).finalCut(r, files(), S.audio, (S.whole && src) || `${r.title || "REEL MAKER"}${S.reels.length > 1 ? " " + r.n : ""}`, (p) => exp.set(p, "Preparo il progetto Final Cut"), abort.signal);
+    const src = files()[r.segs[0].clip]?.name?.replace(/\.[^.]+$/, ""), z = await (await import("./fcp.js")).openIn(app, r, files(), S.audio, (S.whole && src) || `${r.title || "REEL MAKER"}${S.reels.length > 1 ? " " + r.n : ""}`, (p) => exp.set(p, lbl), abort.signal);
     exp.off(); fcFile = new File([z.blob], z.name, { type: "application/zip" });
-    $("#fcText").textContent = `${z.titles} ${z.titles === 1 ? "titolo" : "titoli"} già a tempo, da modificare come vuoi · ${mb(fcFile.size)}`;
-    $("#fcFont").textContent = z.miss ? `Installa il carattere ${z.fonts.join(", ")} (gratis su fonts.google.com).` : `Installa il carattere ${z.fonts.join(", ")}: doppio clic sul file nella cartella «Carattere». Solo la prima volta.`;
-    $("#fcSend").textContent = PHONE ? "Mandalo al Mac" : "Scarica"; $("#fcDlg").showModal();
-  } catch (e) { exp.off(); fail(e, "Progetto Final Cut non riuscito."); }
+    $("#fcText").textContent = `${APPN[app]} · ${z.titles ? `${z.titles} ${z.titles === 1 ? "testo" : "testi"} già a tempo · ` : ""}${mb(fcFile.size)}`;
+    $("#fcSteps").replaceChildren(...["Sul computer apri lo zip.", ...z.steps].map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+    $("#fcSend").textContent = PHONE ? "Mandalo al computer" : "Scarica"; $("#fcDlg").showModal();
+  } catch (e) { exp.off(); fail(e, `Progetto ${APPN[app]} non riuscito.`); }
 }
 $("#fcClose").onclick = () => { $("#fcDlg").close(); fcFile = null; };
 $("#fcSend").onclick = async () => {
   if (PHONE && navigator.canShare?.({ files: [fcFile] })) { try { await navigator.share({ files: [fcFile] }); return; } catch (e) { if (e.name === "AbortError") return; } }
-  download(fcFile); toast("Scaricato ✓ Aprilo dal Mac");
+  download(fcFile); toast("Scaricato ✓");
 };
 $("#saveAll").onclick = async () => { pause(false); if (S.reels.length > KEEP) return openBulk(); if (await ask(`Salvare tutti i ${S.reels.length} Reel?`, "Salva nelle Foto")) saveReels(S.reels); };
 $("#readyClose").onclick = () => { $("#ready").close(); const f = afterShare; afterShare = null; toShare = []; f?.(false); };

@@ -25,6 +25,7 @@ svg { width: 1em; height: 1em; flex: none; }
 .big { width: 100%; height: 60px; border-radius: 20px; background: var(--o); color: #000; font: 800 17px "Archivo", sans-serif; font-stretch: 125%; transition: transform .15s, opacity .2s; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .big:active { transform: scale(.97); }
 .big.dim { opacity: .4; }
+.big.alt { background: #3a3a3c; color: #fff; }
 .link { color: var(--sec); font-size: 15px; display: block; text-align: center; padding: 10px; cursor: pointer; }
 .plain-ico { width: 44px; height: 44px; display: grid; place-items: center; color: #fff; font-size: 24px; }
 
@@ -329,3 +330,4 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 @media (max-height: 740px) { .page .acts { gap: 11px; } }
 .edstage { outline: none; }
 .fcsteps { text-align: left; margin: 4px 0 14px; padding-left: 22px; font-size: 15px; line-height: 1.4; color: #d1d1d6; } .fcsteps li { margin: 7px 0; }
+#inDlg .big + .big { margin-top: 8px; } #inDlg .abtn { margin-top: 16px; }

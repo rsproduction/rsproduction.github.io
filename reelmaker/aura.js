@@ -36,6 +36,9 @@ function join(intro, song) {
   return out;
 }
 
+/** La scritta aura💫, dall'inizio alla fine: un testo come gli altri, così Edit funziona anche qui. */
+export function auraText(reel) { return Object.assign(reel, { style: "aura", fixed: true, words: [{ w: "aura💫", s: 0, e: reel.dur, h: reel.dur, ls: true }] }); }
+
 let uid = 0;
 /**
  * Un AURA EDIT. A = { file, info, audio (AudioBuffer dell'intro o null) }, clips = [{file, info}], song = { audio, an }.
@@ -52,6 +55,6 @@ export function makeAura(A, clips, song, variant, n) {
   const segs = [{ t0: 0, t1: intro, clip: auraIdx, src: 0, speed: 1, zoom: 1, dx: 0, dy: 0, fx: "none" },
     ...edit.segs.map((s, k) => ({ ...s, t0: s.t0 + intro, t1: s.t1 + intro, fx: k === 0 ? "none" : s.fx }))]; // stacco secco sul drop
   const dur = intro + len;
-  return { id: `a${Date.now().toString(36)}${(uid++).toString(36)}`, n, a: 0, b: dur, dur, style: "pulito", seed: variant, segs, words: [],
-    title: "AURA EDIT", aura: intro, variant, intensity: 0.8, calm: false, audio: join(A.audio, slice(song.audio, s0, s0 + len, 0.004)) };
+  return auraText({ id: `a${Date.now().toString(36)}${(uid++).toString(36)}`, n, a: 0, b: dur, dur, seed: variant, segs,
+    title: "AURA EDIT", aura: intro, variant, intensity: 0.8, calm: false, audio: join(A.audio, slice(song.audio, s0, s0 + len, 0.004)) });
 }

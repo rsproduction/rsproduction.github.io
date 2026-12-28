@@ -332,3 +332,12 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .fcsteps { text-align: left; margin: 4px 0 14px; padding-left: 22px; font-size: 15px; line-height: 1.4; color: #d1d1d6; } .fcsteps li { margin: 7px 0; }
 #inDlg .big + .big, #ready .big + .big { margin-top: 8px; } #inDlg .abtn, #ready .big.alt + .abtn { margin-top: 16px; }
 .edend { display: flex; align-items: center; gap: 14px; } #edOpenIn { display: flex; align-items: center; gap: 5px; white-space: nowrap; } #edOpenIn svg { font-size: 18px; }
+
+.jgroup { display: flex; flex-direction: column; } .jgroup .job { margin-top: 10px; } .jgroup + .jgroup { margin-top: 14px; }
+.jgroup summary { display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; padding: 6px 0; } .jgroup summary::-webkit-details-marker { display: none; }
+.jgroup summary b { font-size: 19px; min-width: 0; overflow-wrap: anywhere; } .jgroup summary small { color: var(--sec); font-size: 13px; white-space: nowrap; margin-left: auto; } .jgroup summary svg { color: var(--sec); transition: transform .2s; } .jgroup[open] summary svg { transform: rotate(180deg); }
+.jname { color: var(--o); font-size: 13px; padding: 4px 0; text-align: left; }
+.jend { flex: none; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; align-items: center; } .jend .jdel { align-self: center; height: 48px; } .jart { color: var(--o); font-size: 13px; font-weight: 600; padding: 12px 12px 14px; }
+button.pickrow { width: 100%; text-align: left; }
+#artDlg .field { background: #1c1c1e; text-align: center; font-size: 17px; } .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-height: 170px; overflow: auto; } .chips:empty { display: none; } .chips button { background: #3a3a3c; border-radius: 99px; padding: 8px 14px; font-size: 14px; font-weight: 600; }
+.names { white-space: pre-line; max-height: 140px; overflow: auto; overflow-wrap: anywhere; font-weight: 600; } #againErr:empty { display: none; } #again label.big { display: grid; place-items: center; }

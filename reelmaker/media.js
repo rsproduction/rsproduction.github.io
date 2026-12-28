@@ -147,8 +147,35 @@ export const energyAt = (an, t) => an.energy[Math.max(0, Math.min(an.energy.leng
 
 // ── Testo
 const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-export const tokens = (text) => text.replace(/\[[^\]]*\]/g, " ").split(/\s+/).map((w) => w.trim()).filter((w) => norm(w));
-export const clean = (w) => w.replace(/^[^\p{L}\p{N}'’]+|[^\p{L}\p{N}'’!?]+$/gu, "");
+const EMO = "\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\uFE0F\\u200D", GLUE = new RegExp(`\\s+(?=[${EMO}]+(?:\\s|$))`, "gu"); // un'emoji da sola resta attaccata alla parola prima
+export const tokens = (text) => text.replace(/\[[^\]]*\]/g, " ").replace(GLUE, (s) => (s.includes("\n") ? s : "")).split(/\s+/).map((w) => w.trim()).filter((w) => norm(w));
+const EDGE = new RegExp(`^[^\\p{L}\\p{N}'’${EMO}]+|[^\\p{L}\\p{N}'’!?${EMO}]+$`, "gu");
+export const clean = (w) => w.replace(EDGE, "");
+/** Due parole che si somigliano (una correzione, non un testo nuovo). */
+export const alike = (a, b) => norm(a) === norm(b) || (!!norm(a) && !!norm(b) && similarity(norm(a), norm(b)) > 0.5);
+/** Testo scritto a mano al posto di queste parole: resta esattamente quello scritto, anche se è tutto diverso. I tempi sono quelli delle parole di prima. */
+export function retime(old, text) {
+  const P = [], LS = new Set(), ok = new RegExp(`[\\p{L}\\p{N}&+€$%#@${EMO}]`, "u");
+  for (const line of text.split(/\n/)) { const T = line.split(/\s+/).filter((w) => ok.test(w)); if (T.length) LS.add(P.length); P.push(...T); }
+  const n = P.length, m = old.length; if (!n || !m) return null;
+  const sim = (i, j) => { const a = norm(P[i]), b = norm(old[j].w); return a === b ? 1 : a && b ? similarity(a, b) : 0; };
+  const W = m + 1, D = new Float32Array((n + 1) * W), T = new Uint8Array((n + 1) * W), gap = 0.6;
+  for (let i = 1; i <= n; i++) { D[i * W] = i * gap; T[i * W] = 1; } for (let j = 1; j <= m; j++) { D[j] = j * gap; T[j] = 2; }
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+    const d = D[(i - 1) * W + j - 1] + 1 - sim(i - 1, j - 1), u = D[(i - 1) * W + j] + gap, l = D[i * W + j - 1] + gap, b = Math.min(d, u, l); D[i * W + j] = b; T[i * W + j] = b === d ? 0 : b === u ? 1 : 2;
+  }
+  const at = new Array(n).fill(-1); let hits = 0;
+  for (let i = n, j = m; i > 0 || j > 0;) { const t = i && j ? T[i * W + j] : i ? 1 : 2; if (!t) { at[--i] = --j; if (sim(i, j) > 0.5) hits++; } else if (t === 1) i--; else j--; }
+  const mk = (i, s, e, o) => ({ w: P[i], s, e, ...(o?.key ? { key: true } : {}), ...(LS.has(i) ? { ls: true } : {}) });
+  const share = (from, to, s, e) => { const L = []; let tot = 0; for (let i = from; i < to; i++) tot += (L[i] = P[i].length + 2); let x = s; const out = []; for (let i = from; i < to; i++) { const d = ((e - s) * L[i]) / tot; out.push(mk(i, x, x + d * 0.95, old[at[i]])); x += d; } return out; };
+  if (!hits && n !== m) return share(0, n, old[0].s, Math.max(old[m - 1].e, old[0].s + n * 0.06)); // tutto diverso: si divide lo stesso tempo
+  const out = []; let i = 0;
+  while (i < n) { // ogni parola agganciata, con quelle aggiunte subito dopo (o prima della prima)
+    let k = i + 1; if (at[i] < 0) while (at[k] < 0) k++; const a = at[i] < 0 ? at[k++] : at[i]; while (k < n && at[k] < 0) k++;
+    const o = old[a], nx = old[a + 1]; out.push(...(k - i === 1 ? [mk(i, o.s, o.e, o)] : share(i, k, o.s, Math.max(o.e, Math.min(nx ? nx.s : Infinity, o.s + 0.35 * (k - i)))))); i = k;
+  }
+  return out;
+}
 
 // napoletano scritto da te ↔ italiano sentito dal modello voce: così le parole in dialetto si agganciano lo stesso
 const NAP = { nun: "non", o: "lo", a: "la", chesto: "questo", chesta: "questa", chisto: "questo", chista: "questa", chello: "quello", chella: "quella", chillo: "quello", chilli: "quelli",

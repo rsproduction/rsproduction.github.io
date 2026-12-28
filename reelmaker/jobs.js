@@ -42,13 +42,15 @@ export async function putSources(job, files) {
 }
 /** Testi, tagli e Reel esportati. */
 export async function putState(job, data, row, blobs) {
-  for (const [id, b] of blobs) if (!job.vids.has(id)) { await putFile(`${job.id}/v${id}`, b); job.vids.add(id); }
+  if (!job.ready) blobs = new Map(); // video non copiati: tengo solo testi, tagli e nome
+  try { for (const [id, b] of blobs) if (!job.vids.has(id)) { await putFile(`${job.id}/v${id}`, b); job.vids.add(id); } }
+  catch (e) { if (!full(e)) throw e; } // spazio finito: il Reel esportato si può rifare, il lavoro no
   const old = [...job.vids].filter((id) => !blobs.has(id));
   data.vids = [...job.vids].filter((id) => blobs.has(id));
   await tx(["file", "dati", "elenco"], "readwrite", (f, d, l) => {
     for (const id of old) f.delete(`${job.id}/v${id}`);
     d.put(data, job.id);
-    return l.put({ id: job.id, created: job.created, when: Date.now(), size: job.size, thumb: job.thumb, ...row }, job.id);
+    return l.put({ id: job.id, created: job.created, when: Date.now(), size: job.size, thumb: job.thumb, artist: job.artist || "", lite: !job.ready, ...row }, job.id);
   });
   for (const id of old) job.vids.delete(id);
 }
@@ -59,7 +61,13 @@ export async function load(id) {
   const keys = await tx(["file"], "readonly", (s) => s.getAllKeys(range(id))), vals = await tx(["file"], "readonly", (s) => s.getAll(range(id)));
   const files = [], blobs = new Map();
   keys.forEach((k, i) => { const n = k.slice(id.length + 1), f = asFile(vals[i]); if (!f) return; if (n[0] === "s") files.push(f); else if (data.vids.includes(n.slice(1))) blobs.set(n.slice(1), f); });
-  return { data, files, blobs, job: { id, created: row.created, ready: true, saved: true, failed: false, vids: new Set(blobs.keys()), size: row.size, thumb: row.thumb } };
+  return { data, files, blobs, job: { id, created: row.created, ready: true, saved: true, failed: false, vids: new Set(blobs.keys()), size: row.size, thumb: row.thumb, artist: row.artist || "" } };
+}
+/** Toglie solo i video copiati: il lavoro resta nell'elenco. */
+export const dropFiles = (id) => tx(["file"], "readwrite", (f) => f.delete(range(id)));
+/** Assegna l'artista a uno o più lavori (senza cambiarne la data). */
+export async function setArtist(ids, artist) {
+  for (const id of ids) { const row = await tx(["elenco"], "readonly", (s) => s.get(id)); if (row) await tx(["elenco"], "readwrite", (s) => s.put({ ...row, artist }, id)); }
 }
 export const remove = (id) => tx(["file", "dati", "elenco"], "readwrite", (f, d, l) => { f.delete(range(id)); d.delete(id); l.delete(id); });
 /** Resti di salvataggi interrotti (pagina chiusa a metà): mai apparsi nell'elenco, più vecchi di un giorno. */

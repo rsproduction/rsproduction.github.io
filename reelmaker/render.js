@@ -29,14 +29,17 @@ export const STYLES = {
 /** EDIT TESTO SEMPLICE: come il Reel di riferimento di Kiane (28-12-2026): il verso intero su una riga, piccolo, maiuscolo, oro, solo ombra. Fuori da STYLES: non entra in «Tutti diversi». */
 const plainText = (name, color) => ({ name, font: "Inter", weight: 700, gfont: true, size: 44.5, keySize: 1, y: 0.7, keyRate: 0, upper: true, color, keyColor: color, keyGlow: "#000000", anim: "sub", lays: ["frase"] });
 export const SIMPLE = { giallo: plainText("Giallo", "#f4b414"), bianco: plainText("Bianco", "#ffffff") };
+/** AURA EDITS: la scritta aura💫 bianca al centro. È un testo come gli altri: in Edit si cambia, si sposta e se ne aggiungono. */
+const AURA = { aura: { ...plainText("aura💫", "#ffffff"), font: "Helvetica Neue", gfont: false, own: true, size: 68 / 0.86, y: 0.5, upper: false } };
+const byId = (id) => STYLES[id] || SIMPLE[id] || AURA[id] || (typeof id === "string" && id[0] === "t" && preset(+id.slice(1))) || STYLES.urban;
 /** Testo minuscolo: come i sottotitoli del video di riferimento (Ziko La Neuf, «Perdonami»): Kanit, giallo caldo. */
 const LOWTEXT = { font: "Kanit", weight: 400, size: 53 }, LOWGOLD = "#f8d044";
 /** Lo stile di un Reel: uno dei 3 dell'app, oppure uno dei 2000 (t0…t1999), con l'eventuale font scelto a mano. */
 export function styleOf(id, font) {
-  const base = STYLES[id] || SIMPLE[id] || (typeof id === "string" && id[0] === "t" && preset(+id.slice(1))) || STYLES.urban;
+  const base = byId(id);
   return withFont(base, font);
 }
-export const styleName = (id) => (STYLES[id] || SIMPLE[id] || (typeof id === "string" && id[0] === "t" && preset(+id.slice(1))) || STYLES.urban).name;
+export const styleName = (id) => byId(id).name;
 /** Stile di questo Reel con i suoi colori. */
 function lookOf(reel) {
   const st = { stretch: 1, neon: ["#ff5a6e", "#6f9bff"], ...styleOf(reel.style, reel.font) }, p = reel.pal != null && (Array.isArray(reel.pal) ? reel.pal : PALS[reel.pal]);
@@ -105,7 +108,7 @@ export function drawFrame(ctx, reel, t, img, iw, ih) {
     } else drawCover(ctx, img, iw, ih, z, seg.dx, seg.dy);
     ctx.filter = "none";
   }
-  if (reel.aura != null) { drawAura(ctx, reel, t, seg, since); ctx.restore(); return; }
+  if (reel.aura != null) { drawAura(ctx, reel, t, seg, since); drawWords(ctx, reel, t, st); ctx.restore(); return; }
   grade(ctx, reel.img);
   const cutNow = seg.t0 > 0 && !reel.calm;
   // lampo bianco sui beat forti
@@ -128,26 +131,19 @@ function border(ctx, reel) {
 const rgba = (h, a) => { const v = parseInt(h.slice(1), 16); return `rgba(${v >> 16},${(v >> 8) & 255},${v & 255},${a})`; };
 const dark = (h) => { const v = parseInt(h.slice(1), 16); return (0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255)) < 140; };
 
-/** AURA EDITS: intro pulita, poi colore da edit + vignetta + bande nere; la scritta aura💫 al centro sempre. */
+/** AURA EDITS: intro pulita, poi colore da edit + vignetta + bande nere; la scritta è nei testi del Reel. */
 const BAND = 1240;
 function drawAura(ctx, reel, t, seg, since) {
   if (t >= reel.aura - 0.001) {
     if (seg.fx === "flash" && since < 0.1) { ctx.fillStyle = `rgba(255,255,255,${0.22 * (1 - since / 0.1)})`; ctx.fillRect(0, 0, W, H); }
     auraFrame(ctx);
   }
-  auraWord(ctx);
 }
 function auraFrame(ctx) {
     const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.22, W / 2, H / 2, H * 0.62);
     v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.5)"); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
     const bh = (H - BAND) / 2; ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, bh); ctx.fillRect(0, H - bh, W, bh);
 }
-function auraWord(ctx) {
-  ctx.font = "700 68px -apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif";
-  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
-  ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 14; ctx.fillText("aura💫", W / 2, H / 2); ctx.shadowBlur = 0;
-}
-
 /** Colore dell'immagine. Solo fusioni di colore: i filtri del canvas su iPhone non funzionano. */
 const TINT = { bn: [["saturation", "#808080", 1], ["overlay", "#808080", 0.35]], caldo: [["soft-light", "#ff8428", 0.55], ["multiply", "#ffeed8", 1]], freddo: [["soft-light", "#1e6eff", 0.5], ["multiply", "#dcebff", 1]],
   notte: [["multiply", "#8d95d8", 1], ["screen", "#280046", 0.35]], vhs: [["soft-light", "#ff3c96", 0.28], ["screen", "#142234", 0.55]] };
@@ -219,7 +215,7 @@ function groupAt(reel, t, lay) {
   }
   return null;
 }
-const fontOf = (st, key, size) => { const k = key && st.keyFont; return `${st.italic && !k ? "italic " : ""}${k ? 400 : st.weight} ${size}px '${k || st.font}'`; };
+const fontOf = (st, key, size) => { const k = key && st.keyFont; return `${st.italic && !k ? "italic " : ""}${k ? 400 : st.weight} ${size}px '${k || st.font}'${st.own ? ", -apple-system, Arial, sans-serif" : ""}`; };
 /** La parola come va scritta. Minuscolo: tutto piccolo, tranne le parole che hai scritto TUTTE MAIUSCOLE apposta («ohhh PERDONAMI»). */
 const shout = (w) => (w.match(/\p{L}/gu) || []).length > 1 && w === w.toLocaleUpperCase("it-IT"), CAPS = new WeakMap();
 function written(ws, w, st) {
@@ -424,7 +420,6 @@ export function drawSample(ctx, style, t, poster, font, word, tcase) {
 /** I testi da ricreare in un programma di montaggio, uno per frase o uno per parola quando nel Reel entrano una alla volta:
  *  [{ s, e, lane, anim, key, rows, cx, cy, drop, rot, box, P }]. */
 export function pieces(reel) {
-  if (reel.aura != null) return [{ s: 0, e: reel.dur, lane: 0, anim: "", rows: [[{ text: "aura💫", size: 68, color: "#ffffff", font: "Helvetica Neue", weight: 700, italic: false, stroke: 0, own: true }]], cx: W / 2, cy: H / 2, drop: 24, rot: 0, wide: 1 }];
   ruler ||= document.createElement("canvas").getContext("2d");
   const st = lookOf(reel), lay = layOf(reel, st), A = st.anim || "pop", out = [], ws = reel.words;
   const look = (p, key) => {
@@ -432,7 +427,7 @@ export function pieces(reel) {
     if (A === "smear" && key && lay !== "karaoke") { color = glow = p.w.color || st.neon[p.i % 2]; hollow = true; }
     if (A === "outline" && (key || !st.solid)) hollow = true;
     if (A === "box") { const bg = key && st.box !== st.keyColor ? st.keyColor : st.box; color = p.w.color && p.w.color !== bg ? p.w.color : dark(bg) ? "#ffffff" : "#000000"; glow = null; }
-    const f = key && st.keyFont; return { text: p.text, size: p.size, color, font: f || st.font, weight: f ? 400 : st.weight, italic: !!st.italic && !f, stroke: hollow ? Math.max(5, st.stroke || 0) : A === "pop" ? 7 : A === "box" ? 0 : st.stroke || 0, hollow, glow };
+    const f = key && st.keyFont; return { text: p.text, size: p.size, color, font: f || st.font, weight: f ? 400 : st.weight, italic: !!st.italic && !f, own: !!st.own, stroke: hollow ? Math.max(5, st.stroke || 0) : A === "pop" ? 7 : A === "box" ? 0 : st.stroke || 0, hollow, glow };
   };
   const add = (P, s, e, lane, on) => {
     if (!P.length || e <= s) return; const R = []; for (const p of P) { const l = R[R.length - 1]; if (l && Math.abs(l[0].cy - p.cy) < p.size * 0.4) l.push(p); else R.push([p]); }
@@ -461,8 +456,7 @@ export function overlay(reel) {
 /** Un testo come immagine trasparente a pieno schermo, identico al Reel già entrato (per Premiere). */
 export function pieceImage(reel, T) {
   const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H; const c = canvas.getContext("2d"), st = lookOf(reel);
-  if (reel.aura != null) auraWord(c);
-  else for (const p of T.P) {
+  for (const p of T.P) {
     c.save(); if (p.rot) { c.translate(p.cx, p.cy); c.rotate(p.rot); c.translate(-p.cx, -p.cy); }
     const q = { ...p, age: 99, out: T.on === false ? 0.8 : 1 }; if (T.on !== undefined) { q.key = T.on; if (!T.on && p.w.color) q.w = { ...p.w, color: null }; }
     drawWord(c, T.on !== undefined && ["smear", "glitch", "type", "wave"].includes(st.anim) ? { ...st, anim: "slide" } : st, q, 1000); c.restore();

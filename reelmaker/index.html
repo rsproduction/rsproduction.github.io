@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block" />
-  <link rel="stylesheet" href="app.css?v=25" />
+  <link rel="stylesheet" href="app.css?v=26" />
   <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
 </head>
 <body>
@@ -112,6 +112,11 @@
         <p class="sub" id="autoTxt">Ascolto il video e scrivo ogni parola a tempo. Poi puoi correggerla.</p>
         <textarea id="paste" class="editor" placeholder="Incolla qui il testo. Lo aggancio alla voce parola per parola." hidden></textarea>
       </div>
+      <div class="block">
+        <p class="wide t22">L'artista</p>
+        <button class="pickrow" id="artRow"><svg class="ic"><use href="#i-text"/></svg><span>Scrivi il nome dell'artista</span><svg class="end"><use href="#i-next"/></svg></button>
+        <p class="sub">In «I miei lavori» lo ritrovi sotto il suo nome.</p>
+      </div>
       <div class="block nopad">
         <p class="wide t22 px" id="styleTitle">Lo stile</p>
         <div class="hscroll" id="styles"></div>
@@ -201,7 +206,7 @@
     <div class="sheet-bar"><button class="tbtn" id="jobsClose">Chiudi</button></div>
     <div class="sheet-body">
       <div><p class="wide t26">I MIEI <span class="o">LAVORI</span></p>
-        <p class="sub">Si salvano da soli, con testi, stili e tagli. Toccane uno per riaprirlo.</p></div>
+        <p class="sub">Tutti, divisi per artista. Si salvano da soli: toccane uno per riaprirlo.</p></div>
       <div id="jobsList" class="jobslist"></div>
       <p class="foot">Restano su questo dispositivo, in questo browser: non li vedi da un altro telefono. Se cancelli i dati del sito si perdono, quindi i Reel finiti salvali anche nelle Foto.</p>
     </div>
@@ -236,6 +241,8 @@
         <input type="file" id="pickAuraSong" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden />
         <label class="pickrow" for="pickAuraSongVid" id="aSongVidRow"><svg class="ic"><use href="#i-video"/></svg><span>Dall'audio di un video</span><svg class="end"><use href="#i-next"/></svg></label>
         <input type="file" id="pickAuraSongVid" accept="video/*" hidden /></div>
+      <div class="step"><div class="stephead"><b class="num">4</b><span><b>L'artista</b><small>Per ritrovarlo in «I miei lavori»</small></span></div>
+        <button class="pickrow" id="aArtRow"><svg class="ic"><use href="#i-text"/></svg><span>Scrivi il nome dell'artista</span><svg class="end"><use href="#i-next"/></svg></button></div>
     </div>
     <div class="sheet-foot"><p class="missing" id="auraWhy" hidden></p><button class="big" id="auraGo">Crea 3 AURA EDITS</button></div>
   </dialog>
@@ -297,6 +304,20 @@
   </dialog>
 
   <!-- CONFERME -->
+  <dialog class="alert" id="artDlg">
+    <p class="wide t20">L'ARTISTA</p>
+    <input class="field" id="artName" placeholder="Nome artista" autocomplete="off" autocapitalize="characters" maxlength="60" enterkeyhint="done" />
+    <div class="chips" id="artChips"></div>
+    <button class="big" id="artOk">Salva</button>
+    <button class="abtn muted" id="artNo">Annulla</button>
+  </dialog>
+  <dialog class="alert" id="again">
+    <p class="wide t20">RISCEGLI I VIDEO</p>
+    <p class="sub">Testi, stili e tagli ci sono. I video non ci stavano nella memoria: scegli di nuovo questi.</p>
+    <p class="names" id="againList"></p><p class="hint warn" id="againErr"></p>
+    <label class="big" for="pickAgain">Scegli i video</label><input type="file" id="pickAgain" accept="video/*,audio/*,.mp3,.m4a,.wav,.aac" multiple hidden />
+    <button class="abtn muted" id="againNo">Annulla</button>
+  </dialog>
   <dialog class="alert" id="ask">
     <p id="askText"></p>
     <button class="abtn" id="askYes"></button>
@@ -359,6 +380,6 @@
   </div>
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="app.js?v=25"></script>
+  <script type="module" src="app.js?v=26"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 // REEL MAKER web — stesse schermate dell'app iPhone: Home (cerchio +) → Scegli la parte / Montaggi → Il testo + Lo stile → I tuoi Reel (in verticale).
 import { FN, FN_HEADERS } from "./config.js";
-import { probe, fpsOf, loadAudio, analyse, to16k, fromWhisper, holes, level, shorts, sew, tighten, align, estimate, slice, applyDict, learn, changes, dict, clean } from "./media.js";
+import { probe, fpsOf, loadAudio, analyse, to16k, fromWhisper, holes, level, shorts, sew, tighten, align, retime, alike, estimate, slice, applyDict, learn, changes, dict, clean } from "./media.js";
 import { makeReels, regenerate, at } from "./director.js";
-import { makeAura } from "./aura.js";
+import { makeAura, auraText } from "./aura.js";
 import { STYLES, SIMPLE, W, H, drawFrame, drawSample, loadFonts, wordAt, linesOf, spans, isLow, SAFE, boxOf, styleOf, styleName, fontsFor } from "./render.js";
 import { loadFontList, FONTS, preset, COUNT, CATS, EMOJI, ensureFont } from "./textlib.js";
 import { exportReel, support, frames, frameAt, forget as forgetSinks } from "./export.js";
@@ -35,14 +35,14 @@ function ask(text, yes, no = "Annulla") {
 // ── stato
 const S = { mode: "video", file: null, info: null, part: [0, 0], clips: [], clipInfo: [], song: null, songFromVideo: false, audio: null, an: null, words: [], heard: null, reels: [], blobs: new Map(), poster: null,
   style: null, mine: false, // null = «Tutti diversi»: ogni Reel ha il suo stile
-  font: null,
+  font: null, artist: "",
   opts: { count: 6, maxDur: 15, intensity: 0.7, beatSync: true, reduceFlashes: false, emoji: false, caseS: "up", caseM: "", ...JSON.parse(localStorage.getItem("rm_regolazioni") || "{}") } };
 const saveOpts = () => localStorage.setItem("rm_regolazioni", JSON.stringify(S.opts));
 /** Maiuscolo o minuscolo: una scelta per il testo semplice (parte maiuscolo) e una per i Montaggi (parte «come lo stile»). */
 const caseNow = () => (S.simple ? S.opts.caseS : S.opts.caseM) || null;
 const master = () => ({ mode: S.mode, dur: S.audio.duration, an: S.an, words: S.words, clips: S.mode === "video" ? [{ duration: S.info.duration }] : S.clipInfo, partStart: S.part[0], style: S.style, font: S.font, simple: S.simple, whole: S.whole, fps: S.fps, tcase: caseNow(), opts: S.opts });
 const files = () => (S.mode === "video" ? [S.file] : S.mode === "aura" ? [...AU.clips.map((c) => c.file), AU.A.file] : S.clips);
-const AU = { A: null, clips: [], song: null, songFromVideo: false, loading: 0, hint: false }; // AURA EDITS
+const AU = { A: null, clips: [], song: null, songFromVideo: false, artist: "", loading: 0, hint: false }; // AURA EDITS
 if (LOCAL) window.__rm = S; // solo in prova sul Mac
 
 // ── cerchio di lavoro (come la schermata "Working" dell'app)
@@ -258,12 +258,12 @@ let setupKey = "", setupSimple = false;
 function openSetup() {
   // il testo e lo stile valgono per questo audio: con un video o una canzone diversi si riparte puliti (prima restavano le parole del lavoro di prima)
   const f = S.mode === "video" ? S.file : S.song, key = [S.mode, f.name, f.size, ...S.part].join("|");
-  if (key !== setupKey) { setupKey = key; $("#paste").value = ""; S.mine = false; S.style = S.simple ? "giallo" : null; S.font = null; }
+  if (key !== setupKey) { setupKey = key; $("#paste").value = ""; S.mine = false; S.style = S.simple ? "giallo" : null; S.font = null; S.artist = guessArtist(sources()); }
   if (S.simple !== setupSimple) { setupSimple = S.simple; S.style = S.simple ? "giallo" : null; S.font = null; }
   $("#countBlock").hidden = $("#durSeg").hidden = !!S.whole;
   if (S.whole && !S.style) S.style = "giallo";
   $("#styleTitle").textContent = S.simple ? "Il colore del testo" : "Lo stile";
-  show("setup"); setMine(S.mine);
+  show("setup"); setMine(S.mine); artUi();
   $("#autoTxt").textContent = S.mode === "montaggio" ? "Ascolto la canzone e scrivo ogni parola a tempo. Poi puoi correggerla." : "Ascolto il video e scrivo ogni parola a tempo. Poi puoi correggerla.";
   renderStyles(); renderOpts(); startPreviews(); if (S.simple) $(".regs").open = true; // maiuscolo o minuscolo: si vede subito
 }
@@ -589,7 +589,7 @@ function fillPage(i) {
       <div class="info"><button class="n" data-a="jump">${r.aura != null ? "AURA EDIT " : ""}${r.n} di ${total}${total > 12 ? " ▾" : ""}</button><span class="t">${esc(r.title || "Reel " + r.n)}</span>
         <span class="m">${meta(r)}</span>${r.aura != null ? "" : `<span class="h">Tocca una parola per cambiarla</span>`}</div>
       <div class="acts">
-        ${r.aura != null ? "" : `<button class="act" data-a="edit"><span>${ico("move")}</span>Edit</button>`}
+        <button class="act" data-a="edit"><span>${ico("move")}</span>Edit</button>
         ${r.aura != null ? "" : `<button class="act" data-a="style"><span>${ico("text")}</span>Stile</button>`}
         ${r.aura != null ? "" : `<button class="act" data-a="text"><span>${ico("quote")}</span>Testo</button>`}
         ${r.whole ? "" : `<button class="act" data-a="regen"><span>${ico("regen")}</span>Rigenera</button>`}
@@ -601,18 +601,23 @@ function fillPage(i) {
     cv.onclick = (e) => {
       if (ed) return; // in Edit il dito sposta il testo
       const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, reel = S.reels[i];
-      const wi = P.i === i ? wordAt(reel, P.t, x, y) : null;
+      const wi = P.i === i && reel.aura == null ? wordAt(reel, P.t, x, y) : null;
       if (wi != null) { pause(true); return openWord(i, wi); }
       P.i === i && P.playing ? pause(true) : play(i);
     };
     pg.querySelector('[data-a="edit"]')?.addEventListener("click", () => openEdit(i));
     pg.querySelector('[data-a="style"]')?.addEventListener("click", () => openStyleSheet(i));
     pg.querySelector('[data-a="text"]')?.addEventListener("click", () => { pause(true); openText(i); });
-    const regen = pg.querySelector('[data-a="regen"]'); if (regen) regen.onclick = async () => { const o = S.reels[i], r = o.aura != null ? makeAura(AU.A, AU.clips, AU.songData, o.variant + 3, o.n) : regenerate(master(), o, S.reels); await fontsFor(r.style, r.font).catch(() => {}); if (S.reels[i] !== o) return; S.reels[i] = r; count("generati", 1); refreshPage(i); play(i); };
+    const regen = pg.querySelector('[data-a="regen"]'); if (regen) regen.onclick = async () => { const o = S.reels[i], r = o.aura != null ? keepText(o, makeAura(AU.A, AU.clips, AU.songData, o.variant + 3, o.n)) : regenerate(master(), o, S.reels); await fontsFor(r.style, r.font).catch(() => {}); if (S.reels[i] !== o) return; S.reels[i] = r; count("generati", 1); refreshPage(i); play(i); };
     pg.querySelector('[data-a="fc"]')?.addEventListener("click", () => { pause(true); inReel = S.reels[i]; $("#inDlg").showModal(); });
     pg.querySelector('[data-a="save"]').onclick = () => { pause(true); saveReels([S.reels[i]]); };
     pg.querySelector('[data-a="jump"]').onclick = () => openJump(i);
     still(i);
+}
+/** Rigenera un AURA EDIT tenendo i testi sistemati in Edit. */
+function keepText(o, r) {
+  r.words = structuredClone(o.words).filter((w) => w.s < r.dur - 0.2); for (const w of r.words) { w.e = Math.min(w.e, r.dur); if (w.h != null) w.h = w.h >= o.dur - 0.05 ? r.dur : Math.min(w.h, r.dur); }
+  for (const k of EDKEYS) if (o[k] != null) r[k] = o[k]; return r;
 }
 /** Vai a un Reel preciso, senza scorrerli tutti. */
 function openJump(i) {
@@ -742,34 +747,46 @@ function snap() {
   const p0 = pageAt(0), cv = (p0?._live || p0?._still) && p0.querySelector("canvas"); // la prima pagina è vuota se si è andati avanti: tengo la miniatura di prima
   if (cv) try { const c = document.createElement("canvas"); c.width = 108; c.height = 192; c.getContext("2d").drawImage(cv, 0, 0, 108, 192); S.job.thumb = c.toDataURL("image/jpeg", 0.7); } catch {}
   return { row: { mode: S.mode, simple: !!S.simple, n, title: (S.mode !== "aura" && S.reels.find((r) => r.title)?.title) || name.replace(/\.[^.]+$/, "") || "Lavoro" }, blobs: new Map(S.blobs),
-    data: structuredClone({ mode: S.mode, simple: !!S.simple, whole: !!S.whole, fps: S.fps, part: S.part, info: S.info, clipInfo: S.clipInfo, songFromVideo: S.mode === "aura" ? AU.songFromVideo : S.songFromVideo, words: S.words, an: S.mode === "aura" ? AU.songData.an : S.an,
+    data: structuredClone({ srcs: sources().map((f) => ({ name: f.name || "", size: f.size })), mode: S.mode, simple: !!S.simple, whole: !!S.whole, fps: S.fps, part: S.part, info: S.info, clipInfo: S.clipInfo, songFromVideo: S.mode === "aura" ? AU.songFromVideo : S.songFromVideo, words: S.words, an: S.mode === "aura" ? AU.songData.an : S.an,
       aura: S.mode === "aura" ? { A: AU.A.info, clips: AU.clips.map((c) => c.info) } : null, reels: S.reels.map(pure) }) };
 }
 function startJob() {
-  const job = (S.job = J.newJob()), src = sources();
+  const job = (S.job = J.newJob()); job.artist = S.mode === "aura" ? AU.artist : S.artist;
+  const first = snap(); // appare subito in «I miei lavori», anche se la copia dei video non finisce
+  saveQ = saveQ.then(() => J.putState(job, first.data, first.row, first.blobs).then(() => { job.saved = true; }, () => {}));
+  copySources(job); return job;
+}
+/** Copia i video scelti accanto al lavoro. */
+function copySources(job) {
+  const src = sources();
   saveQ = saveQ.then(async () => {
     try { await J.putSources(job, src); await Promise.race([stillQ, new Promise((ok) => setTimeout(ok, 4000))]); job.ready = true; }
-    catch (e) { await jobFailed(job, e); }
+    catch (e) { await noRoom(job, e); }
   });
   saveNow();
 }
+/** I video non ci stanno: il lavoro resta lo stesso, con testi, stili e tagli. Alla riapertura si riscelgono i video. */
+async function noRoom(job, e) {
+  console.warn("copia dei video non riuscita", e); job.lite = true;
+  await J.dropFiles(job.id).catch(() => {}); // copia a metà: libero lo spazio
+  toast(`${J.isFull(e) ? "Spazio finito" : "Non riesco a copiare i video"}: il lavoro resta in «I miei lavori», ma per riaprirlo dovrai riscegliere il video.`, 8000);
+}
 async function jobFailed(job, e) {
   console.warn("salvataggio non riuscito", e); job.failed = true;
-  if (!job.ready) await J.remove(job.id).catch(() => {}); // copia a metà: libero lo spazio
   toast(J.isFull(e) ? (job.saved ? "Spazio finito: le ultime modifiche non sono salvate." : "Spazio finito: questo lavoro non è salvato.") + " Elimina qualche lavoro vecchio da «I miei lavori»." : "Non riesco a salvare questo lavoro nel browser: salva i Reel nelle Foto prima di chiudere.", 8000);
 }
 function saveSoon() { if (S.job && !S.job.failed) { clearTimeout(saveTm); saveTm = setTimeout(saveNow, 900); } }
 function saveNow() {
   clearTimeout(saveTm); const job = S.job; if (!job) return saveQ;
-  let shot = job.ready ? snap() : null; // pagina che si chiude o lavoro lasciato: conta com'è adesso
+  let shot = job.ready || job.lite ? snap() : null; // pagina che si chiude o lavoro lasciato: conta com'è adesso
   return (saveQ = saveQ.then(async () => {
-    if (!job.ready) return; if (!shot) { if (S.job !== job) return; shot = snap(); }
+    if (!job.ready && !job.lite) return; if (!shot) { if (S.job !== job) return; shot = snap(); }
     try { await J.putState(job, shot.data, shot.row, shot.blobs); job.failed = false; job.saved = true; } catch (e) { await jobFailed(job, e); }
   }));
 }
 /** Aspetta che il lavoro aperto sia al sicuro. */
 async function jobSaved() {
-  const job = S.job; if (!job) return false; if (job.failed && !job.ready) return false;
+  const job = S.job; if (!job) return false; 
   const slow = setTimeout(() => { work.on("Salvo il lavoro", "Copio i video nella memoria del telefono: non chiudere."); work.set(0.6); $("#workStop").hidden = true; }, 400);
   await saveNow(); clearTimeout(slow); if (!$("#working").hidden) work.off(); $("#workStop").hidden = false;
   return !job.failed;
@@ -779,16 +796,44 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && S.r
 const mb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB");
 const MODE = { video: "Video", montaggio: "Montaggio", aura: "Aura edits" };
 const day = (t) => { const d = new Date(t), h = d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }), g = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return g === 0 ? `oggi ${h}` : g === 1 ? `ieri ${h}` : d.toLocaleDateString("it-IT", { day: "numeric", month: "short" }); };
+const akey = (a) => (a || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""); // «Nnedy 17» e «NNEDY17» sono la stessa persona
+let artists = []; // nomi già usati, dal più recente
+function readArtists(L) { const m = new Map(); for (const x of L) if (akey(x.artist) && !m.has(akey(x.artist))) m.set(akey(x.artist), x.artist); artists = [...m.values()]; }
+/** Se il nome di un file contiene un artista già usato lo propongo da solo. */
+const guessArtist = (fs) => { const n = fs.filter(Boolean).map((f) => akey(f.name)).join("|"); return artists.filter((a) => akey(a).length > 2 && n.includes(akey(a))).sort((a, b) => b.length - a.length)[0] || ""; };
+/** Chiede l'artista: nome, "" = nessuno, null = annullato. */
+function askArtist(now = "") {
+  return new Promise((ok) => {
+    let out = null; const done = (v) => { out = v; $("#artDlg").close(); };
+    $("#artName").value = now; $("#artChips").innerHTML = artists.slice(0, 30).map((a, k) => `<button type="button" data-k="${k}">${esc(a)}</button>`).join("");
+    $("#artChips").querySelectorAll("button").forEach((b) => (b.onclick = () => done(artists[b.dataset.k])));
+    $("#artOk").onclick = () => { const v = $("#artName").value.trim().replace(/\s+/g, " ").toUpperCase(); done(artists.find((a) => akey(v) && akey(a) === akey(v)) || (akey(v) ? v : "")); };
+    $("#artName").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("#artOk").click(); } };
+    $("#artNo").onclick = () => $("#artDlg").close();
+    $("#artDlg").addEventListener("close", () => ok(out), { once: true });
+    $("#artDlg").showModal();
+  });
+}
+const artUi = () => { for (const [id, a] of [["#artRow", S.artist], ["#aArtRow", AU.artist]]) { $(id + " span").textContent = a || "Scrivi il nome dell'artista"; $(id).classList.toggle("on", !!a); } };
+for (const [id, o] of [["#artRow", S], ["#aArtRow", AU]]) $(id).onclick = async () => { const a = await askArtist(o.artist); if (a === null) return; o.artist = a; if (a && !artists.some((x) => akey(x) === akey(a))) artists.unshift(a); artUi(); };
+
 async function jobsCard() {
-  const L = await J.list().catch(() => []);
+  const L = await J.list().catch(() => []); readArtists(L);
   $("#jobsSub").textContent = L.length ? `${L.length === 1 ? "1 lavoro salvato" : L.length + " lavori salvati"} su questo dispositivo` : "Qui ritrovi tutto quello che crei";
 }
 $("#goJobs").onclick = async () => { await renderJobs(); $("#jobs").showModal(); };
 $("#jobsClose").onclick = () => $("#jobs").close();
 async function renderJobs() {
   let L; try { L = await J.list(); } catch { $("#jobsList").innerHTML = `<p class="hint warn">Questo browser non permette di salvare i lavori (navigazione privata?).</p>`; return; }
-  $("#jobsList").innerHTML = L.length ? L.map((x) => `<div class="job"><button class="jopen" data-j="${x.id}">${x.thumb ? `<img src="${x.thumb}" alt="" />` : `<span class="noimg"></span>`}<span class="txt"><b>${esc(x.title)}</b><small>${x.simple ? "Testo semplice" : MODE[x.mode]} · ${x.n === 1 ? "1 video" : x.n + " Reel"}</small><small>${day(x.when)} · ${mb(x.size)}</small></span></button>
-    <button class="jdel" data-j="${x.id}" aria-label="Elimina">${ico("x")}</button></div>`).join("") : `<p class="hint">Ancora niente. Crea un Reel: lo ritrovi qui, da solo.</p>`;
+  readArtists(L); const shut = new Set([...document.querySelectorAll("#jobsList details:not([open])")].map((d) => d.dataset.a));
+  const G = new Map(); for (const x of L) { const k = akey(x.artist); if (!G.has(k)) G.set(k, []); G.get(k).push(x); }
+  const none = G.get(""); if (none) { G.delete(""); G.set("", none); } // senza artista: in fondo
+  const card = (x) => `<div class="job"><button class="jopen" data-j="${x.id}">${x.thumb ? `<img src="${x.thumb}" alt="" />` : `<span class="noimg"></span>`}<span class="txt"><b>${esc(x.title)}</b><small>${x.simple ? "Testo semplice" : MODE[x.mode]} · ${x.n === 1 ? "1 video" : x.n + " Reel"}</small><small>${day(x.when)} · ${x.lite ? "video da riscegliere" : mb(x.size)}</small></span></button>
+    <span class="jend"><button class="jdel" data-j="${x.id}" aria-label="Elimina">${ico("x")}</button><button class="jart" data-j="${x.id}">Artista</button></span></div>`;
+  $("#jobsList").innerHTML = L.length ? [...G].map(([k, xs]) => `<details class="jgroup" data-a="${k}" ${shut.has(k) ? "" : "open"}><summary><b class="wide">${k ? esc(xs[0].artist) : "SENZA ARTISTA"}</b><small>${xs.length === 1 ? "1 lavoro" : xs.length + " lavori"}</small><svg class="chev"><use href="#i-chev-down"/></svg></summary>${k ? `<button class="jname" data-a="${k}">Cambia nome artista</button>` : ""}${xs.map(card).join("")}</details>`).join("") : `<p class="hint">Ancora niente. Crea un Reel: lo ritrovi qui, da solo.</p>`;
+  const give = async (xs) => { const a = await askArtist(xs[0].artist); if (a === null) return; try { await J.setArtist(xs.map((x) => x.id), a); } catch (e) { fail(e, "Non riesco a salvare il nome."); } renderJobs(); };
+  $("#jobsList").querySelectorAll(".jart").forEach((b) => (b.onclick = () => give(L.filter((x) => x.id === b.dataset.j))));
+  $("#jobsList").querySelectorAll(".jname").forEach((b) => (b.onclick = () => give(G.get(b.dataset.a))));
   $("#jobsList").querySelectorAll(".jopen").forEach((b) => (b.onclick = () => openJob(b.dataset.j)));
   $("#jobsList").querySelectorAll(".jdel").forEach((b) => (b.onclick = async () => {
     const x = L.find((y) => y.id === b.dataset.j);
@@ -796,10 +841,30 @@ async function renderJobs() {
     try { await J.remove(x.id); } catch (e) { fail(e, "Non riesco a eliminarlo."); } renderJobs(); jobsCard();
   }));
 }
+/** I video di questo lavoro non sono in memoria: si riscelgono dal telefono. */
+function pickAgain(srcs) {
+  return new Promise((ok) => {
+    let out = null; $("#againList").textContent = [...new Set(srcs.map((s) => s.name))].join("\n"); $("#againErr").textContent = ""; $("#pickAgain").value = "";
+    $("#pickAgain").onchange = (e) => {
+      const fs = [...e.target.files]; e.target.value = ""; if (!fs.length) return;
+      const got = srcs.map((s) => fs.find((f) => f.name === s.name && f.size === s.size) || fs.find((f) => f.name === s.name)), lost = srcs.filter((_, k) => !got[k]);
+      if (srcs.length === 1) out = [fs[0]]; else if (!lost.length) out = got; else return ($("#againErr").textContent = `Manca: ${[...new Set(lost.map((s) => s.name))].join(", ")}. Sceglili tutti insieme.`);
+      $("#again").close();
+    };
+    $("#againNo").onclick = () => $("#again").close();
+    $("#again").addEventListener("close", () => ok(out), { once: true }); $("#again").showModal();
+  });
+}
 async function openJob(id) {
-  $("#jobs").close(); work.on("Riapro il lavoro", "Ritrovi testi, stili e tagli come li avevi lasciati."); step("riaprivo un lavoro"); const sig = abort.signal;
+  $("#jobs").close(); work.on("Riapro il lavoro", "Ritrovi testi, stili e tagli come li avevi lasciati."); step("riaprivo un lavoro"); let sig = abort.signal;
   try {
-    const { data: d, files: fs, blobs, job } = await J.load(id); work.set(0.2);
+    let { data: d, files: fs, blobs, job } = await J.load(id); work.set(0.2);
+    const back = d.srcs && fs.length < d.srcs.length;
+    if (back) {
+      work.off(); fs = await pickAgain(d.srcs); if (!fs) return step(null);
+      if (d.mode === "video" && Math.abs((await probe(fs[0])).duration - d.info.duration) > 0.5) throw new Error("Questo è un altro video: scegli quello del lavoro.");
+      work.on("Riapro il lavoro", "Ritrovi testi, stili e tagli come li avevi lasciati."); job.ready = false; sig = abort.signal;
+    }
     if (sig.aborted) throw stopped();
     const song = d.mode === "video" ? null : fs[fs.length - 1];
     const audio = d.mode === "video" ? await loadAudio(fs[0], d.part[0], d.part[1]) : await loadAudio(song); work.set(0.7);
@@ -807,6 +872,7 @@ async function openJob(id) {
     if (d.mode === "aura") {
       const A = { file: fs[fs.length - 2], info: d.aura.A }; A.audio = A.info.hasAudio ? await loadAudio(A.file, 0, Math.min(A.info.duration, 20)).catch(() => null) : null;
       au = { A, clips: d.aura.clips.map((info, k) => ({ file: fs[k], info })), song, songFromVideo: d.songFromVideo, songData: { audio, an: d.an } };
+      for (const r of d.reels) if (r.style !== "aura") auraText(r); // fatti prima che la scritta si potesse cambiare
       for (const r of d.reels) r.audio = makeAura(A, au.clips, au.songData, r.variant, r.n).audio;
     }
     await loadFonts(); if (d.reels.length > 12) await loadFontList(); await firstFonts(d.reels); work.set(0.9);
@@ -816,7 +882,7 @@ async function openJob(id) {
     if (d.mode === "video") S.file = fs[0];
     if (d.mode === "montaggio") Object.assign(S, { clips: fs.slice(0, -1), clipInfo: d.clipInfo, song, songFromVideo: d.songFromVideo });
     S.poster = d.mode === "video" ? await grabPoster(S.file, S.part[0] + 1) : null;
-    work.set(1); work.off(); openResults();
+    S.artist = AU.artist = job.artist; setupKey = ""; work.set(1); work.off(); openResults(); if (back) copySources(job);
   } catch (e) { work.off(); fail(e, "Non riesco a riaprire questo lavoro."); }
   step(null);
 }
@@ -837,6 +903,7 @@ function auraUi() {
   $("#aClipsLbl").textContent = n ? "Cambia clip" : "Scegli le clip"; mark("#aClipsRow", n);
   $("#aSongSub").textContent = AU.song ? (AU.songFromVideo ? "Audio di " : "") + AU.song.name.replace(/\.[^.]+$/, "") : "Parte dal drop, dopo il video aura";
   mark("#aSongRow", AU.song && !AU.songFromVideo); mark("#aSongVidRow", AU.song && AU.songFromVideo);
+  if (!AU.artist && AU.song) AU.artist = guessArtist([AU.song, AU.A?.file]); artUi();
   const m = auraMissing(); $("#auraWhy").hidden = !(m && (AU.hint || AU.loading)); $("#auraWhy").textContent = m || "";
   $("#auraGo").classList.toggle("dim", !!m);
 }
@@ -999,7 +1066,7 @@ function edPane() {
     B.querySelector('[data-x="back"]').onclick = () => { edMark(); delete r.ox; delete r.oy; r.words.forEach((x) => { delete x.dx; delete x.dy; }); edUi(); edPaint(); };
   } else edTextRow(B, r, sel);
   B.querySelector('[data-x="every"]')?.addEventListener("click", () => {
-    for (const o of S.reels) if (o !== r && o.aura == null) { for (const k of ["ox", "oy", "tsize", "tcolor", "tcase"]) r[k] == null ? delete o[k] : (o[k] = r[k]); changed(o); }
+    for (const o of S.reels) if (o !== r) { for (const k of ["ox", "oy", "tsize", "tcolor", "tcase"]) r[k] == null ? delete o[k] : (o[k] = r[k]); changed(o); }
     ed.every = true; toast(`Fatto: stessa posizione, grandezza e colore su tutti i ${S.reels.length} Reel.`);
   });
 }
@@ -1151,6 +1218,8 @@ function edSplit() {
 $("#edAdd").onclick = () => {
   edStop(); const r = edReel(); edMark(); let t = Math.min(P.t, r.dur - 0.3); if (r.words.some((w) => w.ls && Math.abs(w.s - t) < 0.12)) t += 0.12;
   const G = linesOf(r).map((g) => g.map((i) => r.words[i])), w = { w: "Testo", s: t, e: t + 0.3, h: Math.min(r.dur, t + 1.5), ls: true };
+  const on = r.aura != null && spans(r).find((c) => t > c.s && t < c.e); // la scritta aura riprende dopo il testo nuovo
+  if (on && on.e - w.h > 0.4) { const back = on.ids.map((i, k) => ({ ...r.words[i], s: w.h + k * 0.03, e: on.e, ls: !k })); G.push(back); }
   r.words = [...G, [w]].sort((x, y) => x[0].s - y[0].s).flat(); ed.words = false; ed.all = false; ed.tab = "text"; P.t = t + 0.02; edFind(w); $("#edText")?.focus(); $("#edText")?.select();
 };
 $("#edUndo").onclick = () => edStep("undo", "redo"); $("#edRedo").onclick = () => edStep("redo", "undo");
@@ -1239,7 +1308,7 @@ $("#editor").addEventListener("close", () => {
 });
 
 // «Apri in» da dentro Edit: chiude tenendo le modifiche, poi chiede con che programma
-$("#edOpenIn").onclick = () => { const r = S.reels[ed.i]; $("#editor").addEventListener("close", () => { pause(true); inReel = r; $("#inDlg").showModal(); }, { once: true }); $("#editor").close(); };
+$("#edOpenIn").onclick = () => { const r = S.reels[ed.i]; $("#editor").addEventListener("close", () => { pause(true); const i = S.reels.indexOf(r); if (pageAt(i)) { pageAt(i)._live = false; still(i); } inReel = r; $("#inDlg").showModal(); }, { once: true }); $("#editor").close(); };
 
 // ── Testo del Reel: tutto, una frase o una parola
 let tSel = null;
@@ -1270,16 +1339,16 @@ document.querySelectorAll("#tTabs button").forEach((b) => (b.onclick = () => tex
 $("#tClose").onclick = () => $("#textSheet").close();
 $("#textSheet").addEventListener("close", () => { if (tSel && S.reels[tSel.i] && !$("#wordSheet").open) { refreshPage(tSel.i); play(tSel.i); } });
 /** Parole nuove al posto delle vecchie, negli stessi tempi; impara le differenze. */
-function rewrite(r, idx, text, teach = true) {
+function rewrite(r, idx, text, teach = true, whole = false) {
   const old = idx.map((k) => r.words[k]), heardLike = old.map((w) => ({ w: w.w, s: w.s, e: w.e }));
   const a = old[0]?.s ?? 0, b = old[old.length - 1]?.e ?? r.dur;
-  let nw = align(text, heardLike, r.dur) || [];
+  let nw = (whole && align(text, heardLike, r.dur)) || retime(old, text) || []; // whole: può essere la canzone intera, prendo solo le righe di questo pezzo
   if (!nw.length) return null;
   nw = nw.map((w) => ({ ...w, s: Math.max(a, Math.min(b, w.s)), e: Math.max(a, Math.min(b, w.e)) }));
   for (const w of nw) { const o = old.find((x) => x.w.toLowerCase() === w.w.toLowerCase() && Math.abs(x.s - w.s) < 0.3); if (o) Object.assign(w, { ...o, s: w.s, e: w.e, w: w.w, ls: w.ls, h: undefined }); }
   if (old[old.length - 1]?.h != null) nw[nw.length - 1].h = old[old.length - 1].h;
   for (const k of ["dx", "dy", "scale", "color"]) if (old[0][k] != null && old.every((w) => w[k] === old[0][k])) for (const w of nw) w[k] ??= old[0][k]; // resta dove l'avevi messa
-  if (teach) for (const [x, y] of changes(old.map((w) => w.w), nw.map((w) => w.w))) learn(x, y.join(" "));
+  if (teach && old.some((o) => nw.some((w) => alike(o.w, w.w)))) for (const [x, y] of changes(old.map((w) => w.w), nw.map((w) => w.w))) learn(x, y.join(" "));
   return nw;
 }
 $("#tSave").onclick = () => {
@@ -1288,7 +1357,7 @@ $("#tSave").onclick = () => {
   if (tSel.tab === "all" && !r.words.length) { // Reel senza parole: le metto a tempo sulle parti cantate di questo pezzo
     const nw = estimate($("#tText").value, { voiced: S.an.voiced.slice(Math.floor(r.a * 20), Math.ceil(r.b * 20)), duration: r.dur });
     if (!nw.length) return toast("Scrivi almeno una parola."); r.words = nw; r.own = true; long = nw.length / r.dur > 6; } // own: «Rigenera» tiene queste parole
-  else if (tSel.tab === "all") { const nw = rewrite(r, r.words.map((_, k) => k), $("#tText").value); if (!nw) return toast("Scrivi almeno una parola."); r.words = nw; }
+  else if (tSel.tab === "all") { const nw = rewrite(r, r.words.map((_, k) => k), $("#tText").value, true, true); if (!nw) return toast("Scrivi almeno una parola."); r.words = nw; long = nw.length / r.dur > 6; }
   else { const P = phrasesOf(r); let ws = r.words.slice();
     for (let n = P.length - 1; n >= 0; n--) { const inp = document.querySelector(`#tLines input[data-p="${n}"]`), before = P[n].map((k) => r.words[k].w).join(" ");
       if (!inp || inp.value.trim() === before) continue; const nw = rewrite(r, P[n], inp.value); if (!nw) continue; nw[0].ls = true; ws.splice(P[n][0], P[n].length, ...nw); }

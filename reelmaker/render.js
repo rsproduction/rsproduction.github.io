@@ -415,3 +415,18 @@ export function drawSample(ctx, style, t, poster, font, word, tcase) {
   grade(ctx);
   ctx.save(); drawWords(ctx, fake, t, { ...st, size: st.size * (SIMPLE[style] ? 2 : 1.25) }); ctx.restore();
 }
+/** I testi come titoli per Final Cut: tempi, righe, centro, colore e carattere di ogni parola. */
+export function titles(reel) {
+  ruler ||= document.createElement("canvas").getContext("2d");
+  const st = lookOf(reel), out = [], look = (p) => ({ text: p.text, size: p.size, color: p.w.color || (p.key ? st.keyColor : st.color), font: p.key && st.keyFont ? st.keyFont : st.font, weight: p.key && st.keyFont ? 400 : st.weight, italic: !!st.italic && !(p.key && st.keyFont), stroke: st.stroke || 0 });
+  const add = (P, s, e) => {
+    const R = []; for (const p of P) { const l = R[R.length - 1]; if (l && Math.abs(l[0].cy - p.cy) < p.size * 0.4) l.push(p); else R.push([p]); }
+    // linea di base della riga di mezzo: Final Cut appoggia lì il testo
+    const x0 = Math.min(...P.map((p) => p.cx - p.tw / 2)), x1 = Math.max(...P.map((p) => p.cx + p.tw / 2)); out.push({ s, e, rows: R.map((r) => r.map(look)), cx: (x0 + x1) / 2, cy: R[0][0].cy, drop: P[0].size * 0.35 });
+  };
+  for (const g of spans(reel)) {
+    const P = place(ruler, reel, Math.max(g.s, g.e - 0.12), st).filter((p) => g.ids.includes(p.i)); if (P.length === g.ids.length) { add(P, g.s, g.e); continue; }
+    g.ids.forEach((i, k) => { const s = Math.max(g.s, reel.words[i].s), e = g.ids[k + 1] != null ? reel.words[g.ids[k + 1]].s : g.e, Q = place(ruler, reel, s + Math.min(0.1, (e - s) / 2), st).filter((p) => p.i === i); if (Q.length) add(Q, s, e); }); // una parola alla volta
+  }
+  return out;
+}

@@ -328,3 +328,4 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 @media (max-height: 620px) { .edtools button { height: 42px; } .edbar { padding: 2px 12px; } }
 @media (max-height: 740px) { .page .acts { gap: 11px; } }
 .edstage { outline: none; }
+.fcsteps { text-align: left; margin: 4px 0 14px; padding-left: 22px; font-size: 15px; line-height: 1.4; color: #d1d1d6; } .fcsteps li { margin: 7px 0; }

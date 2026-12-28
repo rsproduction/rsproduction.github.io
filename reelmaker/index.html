@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block" />
-  <link rel="stylesheet" href="app.css?v=23" />
+  <link rel="stylesheet" href="app.css?v=24" />
   <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
 </head>
 <body>
@@ -42,6 +42,7 @@
     <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4.5 9H14a5.5 5.5 0 0 1 0 11h-4" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clap" viewBox="0 0 24 24"><path d="M4 10.5h16V20H4zM4 10.5L3.2 7 18.7 3.4l.8 3.5L4 10.5M8.2 5.9l2.4 3M13.2 4.7l2.4 3" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/></symbol>
     <symbol id="i-blade" viewBox="0 0 24 24"><path d="M12 3v18M4 7h5v10H4zM15 7h5v10h-5z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.3 11v5.5M13.7 11v5.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/></symbol>
     <symbol id="i-quote" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
@@ -331,6 +332,15 @@
     <button class="abtn muted" id="readyClose">Chiudi</button>
   </dialog>
 
+  <!-- FINAL CUT -->
+  <dialog class="alert" id="fcDlg">
+    <p class="wide t20">PROGETTO PRONTO</p>
+    <p class="sub" id="fcText"></p>
+    <ol class="fcsteps"><li>Sul Mac fai doppio clic sullo zip.</li><li id="fcFont"></li><li>Fai doppio clic sul file <b>.fcpxml</b>: si apre Final Cut.</li></ol>
+    <button class="big" id="fcSend">Scarica</button>
+    <button class="abtn muted" id="fcClose">Chiudi</button>
+  </dialog>
+
   <!-- ESPORTAZIONE -->
   <div class="exporting" id="exporting" hidden>
     <b class="wide" id="expPct">0%</b>
@@ -340,6 +350,6 @@
   </div>
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="app.js?v=23"></script>
+  <script type="module" src="app.js?v=24"></script>
 </body>
 </html>

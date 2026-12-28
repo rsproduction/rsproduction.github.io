@@ -183,7 +183,7 @@ export function holes(words, a16, min = 5, sr = 16000) {
   const dur = a16.length / sr, hop = sr / 2, R = [];
   for (let i = 0; i + hop <= a16.length; i += hop) { let e = 0; for (let k = i; k < i + hop; k += 4) e += a16[k] * a16[k]; R.push(Math.sqrt((e * 4) / hop)); }
   const ref = R.slice().sort((a, b) => a - b)[Math.floor(R.length * 0.6)] || 0; let G = [], cur = 0;
-  for (const w of [...words].sort((a, b) => a.s - b.s)) { if (w.s - cur >= min / 2) G.push([cur, w.s]); cur = Math.max(cur, w.e); } if (dur - cur >= min / 2) G.push([cur, dur]);
+  for (const w of [...words].sort((a, b) => a.s - b.s)) { if (w.s - cur >= min / 2) G.push([cur, w.s]); cur = Math.max(cur, Math.min(w.e, w.s + 1.6)); } if (dur - cur >= min / 2) G.push([cur, dur]);
   // poche parole isolate tra due buchi di solito sono inventate: riascolto tutto insieme
   G = G.reduce((o, g) => { const p = o[o.length - 1]; if (p && g[0] - p[1] < 3) p[1] = g[1]; else o.push(g); return o; }, []);
   return G.map(([a, b]) => { let i = Math.floor(a * 2); while (i < b * 2 && !(R[i] > ref * 0.12)) i++; return [Math.max(a, i / 2), b]; }).filter(([a, b]) => b - a >= min);
@@ -196,6 +196,42 @@ export function level(a16, sr = 16000) {
   g[n] = g[n - 1];
   for (let k = 0; k < a16.length; k++) { const i = Math.floor(k / hop), f = k / hop - i; out[k] = Math.max(-1, Math.min(1, a16[k] * (g[i] * (1 - f) + g[i + 1] * f))); }
   return out;
+}
+
+/** Pezzi corti per la voce online: sui pezzi lunghi un'intro parlata le fa inventare le parole e saltare anche mezzo minuto.
+ *  Ogni pezzo [da, a] prende anche un po' di audio prima e dopo; taglio dove c'è meno suono. In secondi. */
+export function shorts(a16, sr = 16000) {
+  const dur = a16.length / sr, max = Math.max(12, Math.min(23, dur / 10)), out = []; let from = 0;
+  while (dur - from > max + 3) {
+    let cut = from + max, low = Infinity;
+    for (let t = from + max - 4; t < from + max; t += 0.1) { let e = 0; for (let i = Math.round((t - 0.15) * sr), z = i + 0.3 * sr; i < z; i += 3) e += a16[i] * a16[i]; if (e < low) { low = e; cut = t; } }
+    out.push([from, cut]); from = cut;
+  }
+  out.push([from, dur]); return out;
+}
+/** Cuce due ascolti vicini che si sovrappongono: passa dall'uno all'altro su una parola sentita uguale da tutti e due, se no al taglio. */
+export function sew(A, B, cut) {
+  let best = null;
+  A.forEach((a, i) => B.forEach((b, j) => { if (norm(a.w) === norm(b.w) && Math.abs(a.s - b.s) < 0.25 && Math.abs(a.s - cut) < 1.6 && i && j) { const d = Math.abs(a.s - cut); if (!best || d < best[2]) best = [i, j, d]; } }));
+  if (best) return [...A.slice(0, best[0]), ...B.slice(best[1])];
+  const L = A.filter((w) => (w.s + w.e) / 2 < cut), last = L[L.length - 1];
+  return [...L, ...B.filter((w) => (w.s + w.e) / 2 >= cut && !(last && norm(w.w) === norm(last.w) && w.s - last.s < 0.4))];
+}
+/** Dopo una pausa la voce segna la prima parola troppo presto (ci mette dentro anche il silenzio): la porto dove attacca davvero. */
+export function tighten(words, a16, sr = 16000) {
+  if (words.length < 6) return words;
+  const per = words.map((w) => (w.e - w.s) / (norm(w.w).length + 1)).sort((a, b) => a - b)[words.length >> 1];
+  // suono della sola fascia della voce (300-3400 Hz circa), ogni 10 ms
+  const hop = sr / 100, n = Math.floor(a16.length / hop), E = new Float32Array(n); let lp = 0, lo = 0;
+  for (let f = 0; f < n; f++) { let e = 0; for (let i = f * hop; i < (f + 1) * hop; i++) { lp += 0.7 * (a16[i] - lp); lo += 0.11 * (lp - lo); const x = lp - lo; e += x * x; } E[f] = Math.log(1e-7 + e / hop); }
+  const mean = (a, b) => { a = Math.max(0, a); b = Math.min(n, b); let s = 0; for (let i = a; i < b; i++) s += E[i]; return b > a ? s / (b - a) : -16; };
+  return words.map((w) => {
+    const len = (norm(w.w).length + 1) * per; if (!w.b || w.e - w.s < len * 1.5 + 0.08) return w; // b = comincia una frase
+    // l'attacco: il salto di suono più forte, non più vicino alla fine di quanto dura la parola
+    const a = Math.round(w.s * 100), b = Math.round((w.e - len * 0.6) * 100); let at = -1, top = 0;
+    for (let f = a + 4; f <= b; f++) { const up = mean(f, f + 8) - mean(f - 12, f), v = up - 0.6 * Math.abs(f / 100 - (w.e - len)); if (v > top) { top = v; at = f; } }
+    const s = top > 0.7 ? at / 100 : w.e - len * 1.25; return s > w.s + 0.05 ? { ...w, s } : w;
+  });
 }
 
 /** Testo incollato agganciato alle parole sentite: il testo resta quello dell'utente, i tempi arrivano dall'audio. */
@@ -212,12 +248,14 @@ export function align(text, heard, duration) {
     const s = similarity(A[i - 1], B[j - 1]), d = D[(i - 1) * W + j - 1] + (s > 0.5 ? s : s - 0.6), u = D[(i - 1) * W + j] + (j === m ? free : gap), l = D[i * W + j - 1] + gap;
     if (d >= u && d >= l) { D[i * W + j] = d; T[i * W + j] = 0; } else if (u >= l) { D[i * W + j] = u; T[i * W + j] = 1; } else { D[i * W + j] = l; T[i * W + j] = 2; }
   }
-  const time = new Array(n).fill(null);
+  const time = new Array(n).fill(null), from = new Array(n).fill(-1), used = new Set(); let hits = 0;
   for (let i = n, j = m; i > 0 || j > 0;) {
     const t = i > 0 && j > 0 ? T[i * W + j] : i > 0 ? 1 : 2;
-    if (t === 0) { if (similarity(A[i - 1], B[j - 1]) > 0.34) time[i - 1] = [heard[j - 1].s, heard[j - 1].e]; i--; j--; } else if (t === 1) i--; else j--;
+    if (t === 0) { if (similarity(A[i - 1], B[j - 1]) > 0.34) hits++; time[i - 1] = [heard[j - 1].s, heard[j - 1].e]; from[i - 1] = j - 1; used.add(j - 1); i--; j--; } else if (t === 1) i--; else j--;
   }
-  if (!time.some(Boolean)) return null;
+  if (!hits) return null;
+  // una riga comincia dove attacca la voce, anche se le sue prime parole sono state capite diverse
+  for (const i of LS) if (time[i]) for (let j = from[i] - 1, k = 0; j >= 0 && k < 3 && !used.has(j) && heard[j + 1].s - heard[j].s < 0.8; j--, k++) if (heard[j].b) { time[i] = [heard[j].s, time[i][1]]; break; }
   // le parole non agganciate si dividono lo spazio tra le vicine
   const out = [];
   for (let i = 0; i < n;) {
@@ -283,7 +321,7 @@ export function applyDict(words) {
       if (ok) { hit = [k, to]; break; } }
     if (!hit) { out.push(words[i]); i++; continue; }
     const [k, to] = hit, T = tokens(to), a = words[i].s, b = words[i + k - 1].e, step = (b - a) / T.length;
-    T.forEach((t, q) => out.push({ ...words[i], d: undefined, alt: undefined, w: clean(t) || t, s: a + q * step, e: a + (q + 1) * step - 0.02 }));
+    T.forEach((t, q) => out.push({ ...words[i], ls: q ? undefined : words[i].ls, h: q === T.length - 1 ? words[i + k - 1].h : undefined, d: undefined, alt: undefined, w: clean(t) || t, s: a + q * step, e: a + (q + 1) * step - 0.02 }));
     i += k;
   }
   return out;

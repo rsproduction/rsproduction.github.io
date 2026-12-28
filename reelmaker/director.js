@@ -27,13 +27,14 @@ const FEW = 12;
 /** EDIT TESTO SEMPLICE con un video già finito: resta intero, senza tagli, zoom o colori nuovi. Aggiungo solo il testo. */
 function whole(m, seed) {
   const dur = m.dur, words = m.words.map((x, gi) => ({ ...x, gi, key: false, s: Math.max(0, x.s), e: Math.min(dur, x.e) })).filter((x) => x.s < dur - 0.05);
-  return { font: null, id: `r${Date.now().toString(36)}${(uid++).toString(36)}`, n: 1, a: 0, b: dur, dur, style: m.style || "giallo", auto: false, lay: "frase", y: null, pal: null, img: "intatto", cut: "netto", frame: "pieno", seed, whole: true, fps: m.fps,
+  return { font: null, id: `r${Date.now().toString(36)}${(uid++).toString(36)}`, n: 1, a: 0, b: dur, dur, style: m.style || "giallo", tcase: m.tcase || null, auto: false, lay: "frase", y: null, pal: null, img: "intatto", cut: "netto", frame: "pieno", seed, whole: true, fps: m.fps,
     segs: [{ t0: 0, t1: dur, zoom: 1, dx: 0, dy: 0, dr: 0, fx: "none", clip: 0, speed: 1, src: m.partStart }], words: m.opts?.emoji ? autoEmoji(words, seed) : words, title: words.slice(0, 6).map((w) => w.w).join(" "), intensity: 0, calm: true };
 }
 
 /** Un Reel nuovo: altri tagli, altra composizione, altri colori e (quando si può) altro pezzo. Lo stile cambia solo se non l'hai scelto tu. */
 export function regenerate(m, reel, others = [], seed = Date.now() % 100000) {
   const r = remake(m, reel, others, seed);
+  r.tcase = reel.tcase;
   if (m.simple) for (const k of ["ox", "oy", "tsize", "tcolor"]) if (reel[k] != null) r[k] = reel[k]; // testo semplice: resta dove l'hai messo
   return r;
 }
@@ -173,7 +174,7 @@ export function plan(m, a, b, seed, n, rec, share) {
   const words = markKeys(m.words.map((x, gi) => ({ ...x, gi })).filter((x) => x.s >= a - 0.05 && x.s < b - 0.15).map((x) => ({ ...x, s: Math.max(0, x.s - a), e: Math.min(dur, x.e - a) })), st.keyRate, seed);
   const title = words.slice(0, 6).map((w) => w.w).join(" ");
   const shown = o.emoji ? autoEmoji(words, seed) : words;
-  return { font: m.font || null, id: `r${Date.now().toString(36)}${(uid++).toString(36)}`, n, a, b, dur, style, auto: !m.style, lay: rec.lay, y: rec.y, pal: rec.pal, img: rec.img, cut: rec.cut, frame: rec.frame, dens, seed, segs, words: shown, title, intensity: o.intensity ?? 0.7, calm: !!o.reduceFlashes };
+  return { font: m.font || null, id: `r${Date.now().toString(36)}${(uid++).toString(36)}`, n, a, b, dur, style, tcase: m.tcase || null, auto: !m.style, lay: rec.lay, y: rec.y, pal: rec.pal, img: rec.img, cut: rec.cut, frame: rec.frame, dens, seed, segs, words: shown, title, intensity: o.intensity ?? 0.7, calm: !!o.reduceFlashes };
 }
 
 /** Che pezzo di sorgente serve al tempo t del Reel. */

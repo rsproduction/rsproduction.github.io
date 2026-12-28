@@ -59,7 +59,7 @@ export function recipes(m, n, seed) {
   });
 }
 /** Altezza del testo: mai sotto i pulsanti di Instagram/TikTok. */
-const ypos = (lay, r) => { const a = lay === "karaoke" || lay === "line" ? [0.3, 0.62, 0.7, 0.74] : lay === "single" || lay === "giant" ? [0.3, 0.5, 0.58, 0.68] : [0.34, 0.5, 0.6]; return a[Math.floor(r() * a.length)]; };
+const ypos = (lay, r) => { const a = lay === "karaoke" || lay === "line" ? [0.3, 0.6, 0.66, 0.7] : lay === "single" || lay === "giant" ? [0.3, 0.5, 0.58, 0.68] : [0.34, 0.5, 0.6]; return a[Math.floor(r() * a.length)]; };
 
 /** Rigenera: una combinazione lontana da quella di prima, con uno stile che gli altri Reel non usano (se ne restano). */
 export function recipeUnlike(m, prev, others, seed) {

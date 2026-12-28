@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block" />
-  <link rel="stylesheet" href="app.css?v=22" />
+  <link rel="stylesheet" href="app.css?v=23" />
   <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
 </head>
 <body>
@@ -42,6 +42,8 @@
     <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4.5 9H14a5.5 5.5 0 0 1 0 11h-4" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-blade" viewBox="0 0 24 24"><path d="M12 3v18M4 7h5v10H4zM15 7h5v10h-5z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.3 11v5.5M13.7 11v5.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/></symbol>
     <symbol id="i-quote" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
     <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
@@ -122,10 +124,13 @@
       <details class="regs">
         <summary>Regolazioni<svg><use href="#i-chev-down"/></svg></summary>
         <div class="regs-body">
+          <p class="regh">Come scrivo il testo</p>
+          <div class="seg" id="caseSeg"><button data-c="">Come lo stile</button><button data-c="up">TESTO MAIUSCOLO</button><button data-c="low">testo minuscolo</button></div>
+          <p class="hint small casehint">Minuscolo: le parole che scrivi TUTTE MAIUSCOLE restano maiuscole.</p>
           <div class="seg" id="durSeg"><button data-d="15" class="on">Fino a 15 s</button><button data-d="30">15-30 s</button><button data-d="60">30-60 s</button></div>
-          <label class="sl">Energia degli effetti<input type="range" id="intensity" min="0" max="1" step="0.05" value="0.7" /></label>
+          <div id="fxOpts"><label class="sl">Energia degli effetti<input type="range" id="intensity" min="0" max="1" step="0.05" value="0.7" /></label>
           <label class="tog">Tagli a tempo di musica<input type="checkbox" id="beatSync" checked /><i></i></label>
-          <label class="tog">Riduci i lampeggi<input type="checkbox" id="reduceFlashes" /><i></i></label>
+          <label class="tog">Riduci i lampeggi<input type="checkbox" id="reduceFlashes" /><i></i></label></div>
           <label class="tog">Emoji automatiche 🔥<input type="checkbox" id="autoEmoji" /><i></i></label>
           <label class="tog">Lingua del testo
             <select id="lang"><option value="italian">Italiano</option><option value="neapolitan">Napoletano</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option><option value="">Automatica</option></select></label>
@@ -242,14 +247,19 @@
 
   <!-- EDIT: il testo si sposta col dito, come in un'app di montaggio -->
   <dialog class="sheet full editor-sheet" id="editor">
-    <div class="sheet-bar"><button class="tbtn" id="edCancel">Annulla</button><button class="tbtn" id="edUndo" aria-label="Torna indietro di un passo"><svg><use href="#i-undo"/></svg></button><button class="tbtn o" id="edDone">Fine</button></div>
-    <div class="edstage" id="edStage" tabindex="-1" autofocus><p class="edhint" id="edHint"></p></div>
-    <div class="edtools">
-      <div class="edplay"><button id="edPlay" aria-label="Riproduci"><svg><use href="#i-play"/></svg></button><input type="range" id="edTime" min="0" max="1" step="0.01" value="0" aria-label="Punto del Reel" /><b id="edClock">0:00.0</b></div>
-      <div class="chips" id="edLines"></div>
-      <div class="seg" id="edScope"><button data-c="all">Tutto</button><button data-c="line">Questa frase</button><button data-c="word">Una parola</button></div>
+    <div class="sheet-bar"><button class="tbtn" id="edCancel">Annulla</button><span class="edund"><button class="tbtn" id="edUndo" aria-label="Torna indietro di un passo"><svg><use href="#i-undo"/></svg></button><button class="tbtn flip" id="edRedo" aria-label="Rifai"><svg><use href="#i-undo"/></svg></button></span><button class="tbtn o" id="edDone">Fine</button></div>
+    <div class="edmain">
+      <div class="edstage" id="edStage" tabindex="-1" autofocus><p class="edhint" id="edHint"></p></div>
       <div class="edpane" id="edPane"></div>
-      <div class="edtabs" id="edTabs"><button data-p="move">Sposta</button><button data-p="text">Testo</button><button data-p="size">Grandezza</button><button data-p="color">Colore</button><button data-p="time">Tempo</button></div>
+    </div>
+    <div class="edbar">
+      <button class="tg" id="edAll">Tutto</button><button class="tg" id="edWords">Parole</button>
+      <span class="edmid"><button id="edPlay" aria-label="Riproduci"><svg><use href="#i-play"/></svg></button><b id="edClock">0:00.0</b></span>
+      <button class="tg z" id="edZout" aria-label="Rimpicciolisci la timeline">−</button><button class="tg z" id="edZin" aria-label="Ingrandisci la timeline">+</button>
+    </div>
+    <div class="tl" id="tl"><div class="tlin" id="tlIn"><canvas id="tlCv"></canvas><div id="tlRule"></div><div id="tlClips"></div><div id="tlSnap" hidden></div><div id="tlHead"></div></div></div>
+    <div class="edtools" id="edTools">
+      <button data-p="text"><svg><use href="#i-text"/></svg>Testo</button><button data-p="size"><b>A<small>a</small></b>Grandezza</button><button data-p="color"><i class="rainbow"></i>Colore</button><button id="edCaseBtn"><b id="edCase">AA</b>Maiusc.</button><button id="edCut"><svg><use href="#i-blade"/></svg>Taglia</button><button id="edAdd"><svg><use href="#i-plus"/></svg>Aggiungi</button><button id="edDel"><svg><use href="#i-trash"/></svg>Elimina</button>
     </div>
   </dialog>
 
@@ -330,6 +340,6 @@
   </div>
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="app.js?v=22"></script>
+  <script type="module" src="app.js?v=23"></script>
 </body>
 </html>

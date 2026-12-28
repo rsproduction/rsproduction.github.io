@@ -5,6 +5,9 @@ import { PALS } from "./mix.js";
 
 export const W = 1080, H = 1920;
 const ORANGE = "#ff6a13";
+/** Dove Instagram e TikTok NON coprono il video (frazioni dello schermo): sotto `bot` ci sono nome e descrizione, a destra di `right` (nella metà bassa) i pulsanti. */
+export const SAFE = { top: 0.11, bot: 0.745, right: 0.88 };
+const SIDE = 0.76; // larghezza massima del testo nella metà bassa: resta centrato e non tocca i pulsanti
 
 /** Stili pronti. lays = composizioni del testo adatte: single una parola, giant a tutta larghezza, line frase che si compone, karaoke frase intera con la parola accesa, stack impilate, cascade a scalare, scatter sparse. */
 export const STYLES = {
@@ -24,8 +27,10 @@ export const STYLES = {
   onda: { name: "Onda", font: "Syne", weight: 800, gfont: true, size: 122, keySize: 1.25, y: 0.6, keyRate: 0.25, upper: false, color: "#ffffff", keyColor: "#b388ff", keyGlow: "#7c4dff", anim: "wave", lays: ["line", "scatter"] },
 };
 /** EDIT TESTO SEMPLICE: come il Reel di riferimento di Kiane (28-12-2026): il verso intero su una riga, piccolo, maiuscolo, oro, solo ombra. Fuori da STYLES: non entra in «Tutti diversi». */
-const plainText = (name, color) => ({ name, font: "Inter", weight: 700, gfont: true, size: 44.5, keySize: 1, y: 0.8, keyRate: 0, upper: true, color, keyColor: color, keyGlow: "#000000", anim: "sub", lays: ["frase"] });
+const plainText = (name, color) => ({ name, font: "Inter", weight: 700, gfont: true, size: 44.5, keySize: 1, y: 0.7, keyRate: 0, upper: true, color, keyColor: color, keyGlow: "#000000", anim: "sub", lays: ["frase"] });
 export const SIMPLE = { giallo: plainText("Giallo", "#f4b414"), bianco: plainText("Bianco", "#ffffff") };
+/** Testo minuscolo: come i sottotitoli del video di riferimento (Ziko La Neuf, «Perdonami»): Kanit, giallo caldo. */
+const LOWTEXT = { font: "Kanit", weight: 400, size: 53 }, LOWGOLD = "#f8d044";
 /** Lo stile di un Reel: uno dei 3 dell'app, oppure uno dei 2000 (t0…t1999), con l'eventuale font scelto a mano. */
 export function styleOf(id, font) {
   const base = STYLES[id] || SIMPLE[id] || (typeof id === "string" && id[0] === "t" && preset(+id.slice(1))) || STYLES.urban;
@@ -35,12 +40,15 @@ export const styleName = (id) => (STYLES[id] || SIMPLE[id] || (typeof id === "st
 /** Stile di questo Reel con i suoi colori. */
 function lookOf(reel) {
   const st = { stretch: 1, neon: ["#ff5a6e", "#6f9bff"], ...styleOf(reel.style, reel.font) }, p = reel.pal != null && (Array.isArray(reel.pal) ? reel.pal : PALS[reel.pal]);
+  if (reel.tcase) { st.upper = reel.tcase === "up"; st.low = reel.tcase === "low"; }
+  if (st.low && SIMPLE[reel.style] && !reel.font) { Object.assign(st, LOWTEXT); if (reel.style === "giallo") st.color = st.keyColor = LOWGOLD; }
   const out = p ? { ...st, keyColor: p[0], keyGlow: p[1], neon: [p[0], p[2]] } : st, c = reel.tcolor;
   return c ? { ...out, color: c, keyColor: c, neon: [c, c] } : out; // colore scelto a mano in Edit
 }
 /** Carica i font che servono a uno stile (i 2000 usano i font Google a richiesta). */
 export async function fontsFor(id, font) {
   const st = styleOf(id, font); if (st.gfont) await ensureFont(st.font, st.weight, st.italic);
+  if (SIMPLE[id]) await ensureFont(LOWTEXT.font, LOWTEXT.weight, false);
 }
 export const FONT_CSS = "https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block";
 export async function loadFonts() {
@@ -158,7 +166,7 @@ function current(reel, t) {
   const ws = reel.words;
   for (let i = ws.length - 1; i >= 0; i--) {
     const w = ws[i]; if (w.s > t) continue;
-    const next = ws[i + 1], end = Math.min(next ? next.s : Infinity, Math.max(w.e + 0.35, w.s + 0.25));
+    const next = ws[i + 1], end = Math.min(next ? next.s : Infinity, w.h ?? Math.max(w.e + 0.35, w.s + 0.25));
     return t < end ? { w, i, age: t - w.s, left: end - t } : null;
   }
   return null;
@@ -178,8 +186,9 @@ function verses(ws, out) {
 }
 /** Le parole a gruppi, per le composizioni con più parole insieme: ogni gruppo è una frase breve. */
 const MAXW = { karaoke: 4, line: 5, stack: 3, cascade: 3, scatter: 3 };
-function groupsOf(ws, lay) {
+function groupsOf(ws, lay, fixed) {
   const out = []; let cur = null, len = 0;
+  if (fixed) { ws.forEach((w, i) => (i && !w.ls ? out[out.length - 1].push(i) : out.push([i]))); return out; } // sistemate a mano in Edit: le frasi sono quelle, punto
   if (!MAXW[lay]) verses(ws, out); // sottotitoli; con una parola alla volta serve solo a Edit
   else for (let i = 0; i < ws.length; i++) {
     const w = ws[i], p = ws[i - 1];
@@ -189,17 +198,29 @@ function groupsOf(ws, lay) {
   return out;
 }
 /** Le frasi di un Reel come si vedono sullo schermo: [[posti delle parole]]. */
-export const linesOf = (reel) => groupsOf(reel.words, layOf(reel, lookOf(reel)));
+export const linesOf = (reel) => groupsOf(reel.words, layOf(reel, lookOf(reel)), reel.fixed);
+/** Fine di una frase: quella scelta a mano (h), se no poco dopo l'ultima parola. Mai oltre la frase dopo. */
+const endOf = (ws, G, next) => { const l = ws[G[G.length - 1]]; return Math.min(next ? ws[next[0]].s : Infinity, Math.max(l.h ?? Math.max(l.e + 0.45, l.s + 0.4), ws[G[0]].s + 0.05)); };
+/** I pezzi di testo per la timeline: [{ ids, s, e }]. */
+export const spans = (reel) => { const L = linesOf(reel); return L.map((ids, k) => ({ ids, s: reel.words[ids[0]].s, e: Math.min(reel.dur, endOf(reel.words, ids, L[k + 1])) })); };
+export const isLow = (reel) => !lookOf(reel).upper;
 function groupAt(reel, t, lay) {
-  const ws = reel.words, out = groupsOf(ws, lay);
+  const ws = reel.words, out = groupsOf(ws, lay, reel.fixed);
   for (let g = out.length - 1; g >= 0; g--) {
     const G = out[g], s = ws[G[0]].s; if (s > t) continue;
-    const next = out[g + 1] ? ws[out[g + 1][0]].s : Infinity, l = ws[G[G.length - 1]], end = Math.min(next, Math.max(l.e + 0.45, l.s + 0.4));
+    const end = endOf(ws, G, out[g + 1]);
     return t < end ? { ids: G, s, left: end - t } : null;
   }
   return null;
 }
 const fontOf = (st, key, size) => { const k = key && st.keyFont; return `${st.italic && !k ? "italic " : ""}${k ? 400 : st.weight} ${size}px '${k || st.font}'`; };
+/** La parola come va scritta. Minuscolo: tutto piccolo, tranne le parole che hai scritto TUTTE MAIUSCOLE apposta («ohhh PERDONAMI»). */
+const shout = (w) => (w.match(/\p{L}/gu) || []).length > 1 && w === w.toLocaleUpperCase("it-IT"), CAPS = new WeakMap();
+function written(ws, w, st) {
+  if (!st.low) return st.upper ? w.w.toLocaleUpperCase("it-IT") : w.w;
+  let c = CAPS.get(ws); if (!c || c.n !== ws.length) CAPS.set(ws, (c = { n: ws.length, all: ws.filter((x) => shout(x.w)).length > ws.length * 0.3 })); // testo incollato tutto in maiuscolo: allora non è apposta
+  return !c.all && shout(w.w) ? w.w : w.w.toLocaleLowerCase("it-IT");
+}
 const layOf = (reel, st) => reel.lay || st.lays?.[0] || "single";
 
 /** Dove sta ogni parola visibile al tempo t: [{ i, w, text, key, size, tw, cx, cy, rot, age, out }]. Serve al disegno e al tocco. */
@@ -214,42 +235,43 @@ function place(ctx, reel, t, st) {
 }
 const ROWS = new Set(["line", "karaoke", "frase"]); // qui la grandezza cambia prima di andare a capo
 function layout(ctx, reel, t, st, lay) {
-  const Y = H * (reel.y ?? st.y), box = st.anim === "box" ? 0.56 : 0;
+  const Y = H * (reel.y ?? st.y), side = (x) => W * (Y > H * 0.5 ? Math.min(x, SIDE) : x), box = st.anim === "box" ? 0.56 : 0;
   const make = (i, base, keySize) => {
-    const w = reel.words[i], key = !!w.key, text = st.upper ? w.w.toLocaleUpperCase("it-IT") : w.w, size = base * (key ? keySize : 1) * (w.scale || 1) * (ROWS.has(lay) ? reel.tsize || 1 : 1);
+    const w = reel.words[i], key = !!w.key, text = written(reel.words, w, st), size = base * (key ? keySize : 1) * (w.scale || 1) * (ROWS.has(lay) ? reel.tsize || 1 : 1);
     ctx.font = fontOf(st, key, size); return { i, w, key, text, size, tw: ctx.measureText(text).width * st.stretch, rot: 0, age: t - w.s };
   };
   const fit = (p, max) => { if (p.tw > max) { p.size *= max / p.tw; p.tw = max; } return p; };
   if (lay === "single" || lay === "giant") {
     const c = current(reel, t); if (!c) return [];
-    const p = make(c.i, st.size, st.keySize), max = W * 0.86;
-    if (lay === "giant") { const k = Math.min((W * 0.9) / p.tw, (st.size * 2.3) / p.size); p.size *= k; p.tw *= k; } else fit(p, max);
-    return [{ ...p, cx: W / 2, cy: Y + H * (c.w.dy || 0), out: c.left < 0.06 ? c.left / 0.06 : 1 }];
+    const p = make(c.i, st.size, st.keySize), max = side(0.86);
+    if (lay === "giant") { const k = Math.min(side(0.9) / p.tw, (st.size * 2.3) / p.size); p.size *= k; p.tw *= k; } else fit(p, max);
+    return [{ ...p, cx: W / 2, cy: Math.min(Y, H * SAFE.bot - p.size * 0.55) + H * (c.w.dy || 0), out: c.left < 0.06 ? c.left / 0.06 : 1 }];
   }
   const g = groupAt(reel, t, lay); if (!g) return [];
   const out = g.left < 0.08 ? g.left / 0.08 : 1, n = g.ids.length, P = [];
   if (lay === "line" || lay === "karaoke" || lay === "frase") {
     // frase su una o più righe
-    const max = W * (lay === "frase" ? 0.79 : 0.86); // testo semplice: più stretto, a destra ci sono i pulsanti dei social
+    const max = side(0.86);
     const items = g.ids.map((i) => fit(make(i, st.size * 0.86, 1 + (st.keySize - 1) * 0.4), max * 0.98)), rows = [[]]; let x = 0;
+    if (lay === "frase") { const one = items.reduce((a, p, q) => a + p.tw + (q ? p.size * 0.26 : 0), 0) + 1; if (one > max && one < max * 1.16) for (const p of items) { p.size *= max / one; p.tw *= max / one; } } // sfora di poco: la stringo e resta su una riga
     for (const p of items) { const gap = p.size * (0.26 + box); if (x && x + gap + p.tw > max) { rows.push([]); x = 0; } rows[rows.length - 1].push(p); x += (x ? gap : 0) + p.tw; }
     const hs = rows.map((R) => Math.max(...R.map((p) => p.size)) * 1.12), tot = hs.reduce((a, b) => a + b, 0); let y = Y - tot / 2;
     rows.forEach((R, k) => { const w = R.reduce((a, p, q) => a + p.tw + (q ? p.size * (0.26 + box) : 0), 0); let cx = W / 2 - w / 2; R.forEach((p, q) => { if (q) cx += p.size * (0.26 + box); P.push({ ...p, cx: cx + p.tw / 2, cy: y + hs[k] / 2 }); cx += p.tw; }); y += hs[k]; });
   } else {
     // una parola per riga
     const items = g.ids.map((i) => make(i, st.size, st.keySize));
-    if (lay === "stack") for (const p of items) { const k = Math.max(0.75, Math.min(1.7, (W * (box ? 0.7 : 0.8)) / p.tw)); p.size *= k; p.tw *= k; }
-    items.forEach((p) => fit(p, W * (lay === "stack" ? 0.84 : 0.72)));
+    if (lay === "stack") for (const p of items) { const k = Math.max(0.75, Math.min(1.7, side(box ? 0.7 : 0.8) / p.tw)); p.size *= k; p.tw *= k; }
+    items.forEach((p) => fit(p, side(lay === "stack" ? 0.84 : 0.72)));
     const lh = lay === "scatter" ? 1.2 : box ? 1.36 : 1.0; let tot = items.reduce((a, p) => a + p.size * lh, 0); if (tot > H * 0.42) { const k = (H * 0.42) / tot; for (const p of items) { p.size *= k; p.tw *= k; } tot = H * 0.42; }
     let y = Y - tot / 2;
     items.forEach((p, k) => {
-      const h = p.size * lh, room = Math.max(0, W * 0.43 - p.tw / 2), R = hash(p.i * 3.7 + (reel.seed % 97));
+      const h = p.size * lh, room = Math.max(0, side(0.86) / 2 - p.tw / 2), R = hash(p.i * 3.7 + (reel.seed % 97));
       const cx = lay === "cascade" ? W / 2 + (n === 1 ? 0 : (k / (n - 1) - 0.5) * 2 * room * (reel.seed % 2 ? 1 : -1)) : lay === "scatter" ? W / 2 + (R - 0.5) * 2 * room : W / 2;
       P.push({ ...p, cx, cy: y + h / 2, rot: lay === "scatter" ? (hash(p.i * 9.1 + 2) - 0.5) * 0.22 : 0 }); y += h;
     });
   }
   // tutto il blocco resta tra il bordo alto e i pulsanti del social
-  const top = Math.min(...P.map((p) => p.cy - p.size * 0.6)), bot = Math.max(...P.map((p) => p.cy + p.size * 0.6)), sh = top < H * 0.09 ? H * 0.09 - top : bot > H * 0.82 ? H * 0.82 - bot : 0;
+  const top = Math.min(...P.map((p) => p.cy - p.size * 0.6)), bot = Math.max(...P.map((p) => p.cy + p.size * 0.6)), sh = top < H * 0.09 ? H * 0.09 - top : bot > H * SAFE.bot ? H * SAFE.bot - bot : 0;
   for (const p of P) { p.cy += sh + H * (p.w.dy || 0); p.out = out; if (lay === "frase") p.age = t - g.s; /* la frase esce tutta insieme, quindi resta sempre centrata */ if (lay === "karaoke") { p.age = t - g.s; p.on = t >= p.w.s && (p.i === g.ids[n - 1] || t < reel.words[p.i + 1].s); } }
   return P.filter((p) => p.age >= 0);
 }
@@ -383,9 +405,9 @@ export function boxOf(reel, t, ids) {
 
 /** Fotogramma di prova per le schede degli stili. */
 /** Anteprima viva dello stile sul fotogramma del tuo video: "Il tuo stile", in loop di 2,4 s (come nell'app). */
-export function drawSample(ctx, style, t, poster, font, word) {
-  const st = lookOf({ style, font });
-  const fake = { style, intensity: 0.7, segs: [{ t0: 0, t1: 99, zoom: 1.04 + 0.02 * t, dx: 0, dy: 0, fx: "none", src: 0, speed: 1, clip: 0 }],
+export function drawSample(ctx, style, t, poster, font, word, tcase) {
+  const st = lookOf({ style, font, tcase });
+  const fake = { style, tcase, intensity: 0.7, segs: [{ t0: 0, t1: 99, zoom: 1.04 + 0.02 * t, dx: 0, dy: 0, fx: "none", src: 0, speed: 1, clip: 0 }],
     words: word ? [{ w: word, s: 0.05, e: 2.3, key: true }] : [{ w: "Il", s: 0.1, e: 0.4 }, { w: "tuo", s: 0.5, e: 0.8 }, { w: "stile", s: 0.9, e: 2.2, key: true }] };
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
   if (poster) { const s = Math.max(W / poster.width, H / poster.height) * fake.segs[0].zoom; ctx.drawImage(poster, (W - poster.width * s) / 2, (H - poster.height * s) / 2, poster.width * s, poster.height * s); }

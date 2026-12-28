@@ -1,9 +1,9 @@
 // REEL MAKER web — stesse schermate dell'app iPhone: Home (cerchio +) → Scegli la parte / Montaggi → Il testo + Lo stile → I tuoi Reel (in verticale).
 import { FN, FN_HEADERS } from "./config.js";
-import { probe, fpsOf, loadAudio, analyse, to16k, fromWhisper, holes, level, align, estimate, slice, applyDict, learn, changes, dict, clean } from "./media.js";
+import { probe, fpsOf, loadAudio, analyse, to16k, fromWhisper, holes, level, shorts, sew, tighten, align, estimate, slice, applyDict, learn, changes, dict, clean } from "./media.js";
 import { makeReels, regenerate, at } from "./director.js";
 import { makeAura } from "./aura.js";
-import { STYLES, SIMPLE, W, H, drawFrame, drawSample, loadFonts, wordAt, linesOf, boxOf, styleOf, styleName, fontsFor } from "./render.js";
+import { STYLES, SIMPLE, W, H, drawFrame, drawSample, loadFonts, wordAt, linesOf, spans, isLow, SAFE, boxOf, styleOf, styleName, fontsFor } from "./render.js";
 import { loadFontList, FONTS, preset, COUNT, CATS, EMOJI, ensureFont } from "./textlib.js";
 import { exportReel, support, frames, frameAt, forget as forgetSinks } from "./export.js";
 import { M, QUANDO, NET_NAME, connect, forget as forgetMarimar, refresh, label, send, setCode } from "./marimar.js";
@@ -36,9 +36,11 @@ function ask(text, yes, no = "Annulla") {
 const S = { mode: "video", file: null, info: null, part: [0, 0], clips: [], clipInfo: [], song: null, songFromVideo: false, audio: null, an: null, words: [], heard: null, reels: [], blobs: new Map(), poster: null,
   style: null, mine: false, // null = «Tutti diversi»: ogni Reel ha il suo stile
   font: null,
-  opts: { count: 6, maxDur: 15, intensity: 0.7, beatSync: true, reduceFlashes: false, emoji: false, ...JSON.parse(localStorage.getItem("rm_regolazioni") || "{}") } };
+  opts: { count: 6, maxDur: 15, intensity: 0.7, beatSync: true, reduceFlashes: false, emoji: false, caseS: "up", caseM: "", ...JSON.parse(localStorage.getItem("rm_regolazioni") || "{}") } };
 const saveOpts = () => localStorage.setItem("rm_regolazioni", JSON.stringify(S.opts));
-const master = () => ({ mode: S.mode, dur: S.audio.duration, an: S.an, words: S.words, clips: S.mode === "video" ? [{ duration: S.info.duration }] : S.clipInfo, partStart: S.part[0], style: S.style, font: S.font, simple: S.simple, whole: S.whole, fps: S.fps, opts: S.opts });
+/** Maiuscolo o minuscolo: una scelta per il testo semplice (parte maiuscolo) e una per i Montaggi (parte «come lo stile»). */
+const caseNow = () => (S.simple ? S.opts.caseS : S.opts.caseM) || null;
+const master = () => ({ mode: S.mode, dur: S.audio.duration, an: S.an, words: S.words, clips: S.mode === "video" ? [{ duration: S.info.duration }] : S.clipInfo, partStart: S.part[0], style: S.style, font: S.font, simple: S.simple, whole: S.whole, fps: S.fps, tcase: caseNow(), opts: S.opts });
 const files = () => (S.mode === "video" ? [S.file] : S.mode === "aura" ? [...AU.clips.map((c) => c.file), AU.A.file] : S.clips);
 const AU = { A: null, clips: [], song: null, songFromVideo: false, loading: 0, hint: false }; // AURA EDITS
 if (LOCAL) window.__rm = S; // solo in prova sul Mac
@@ -263,7 +265,7 @@ function openSetup() {
   $("#styleTitle").textContent = S.simple ? "Il colore del testo" : "Lo stile";
   show("setup"); setMine(S.mine);
   $("#autoTxt").textContent = S.mode === "montaggio" ? "Ascolto la canzone e scrivo ogni parola a tempo. Poi puoi correggerla." : "Ascolto il video e scrivo ogni parola a tempo. Poi puoi correggerla.";
-  renderStyles(); renderOpts(); startPreviews();
+  renderStyles(); renderOpts(); startPreviews(); if (S.simple) $(".regs").open = true; // maiuscolo o minuscolo: si vede subito
 }
 $("#setupBack").onclick = () => goHome();
 function setMine(m) {
@@ -299,7 +301,7 @@ function startPreviews() {
     const e = (performance.now() - prevT0) / 1000, k = Math.floor(e / 2.4), t = e % 2.4;
     for (const p of previews) { // solo le schede che si vedono: disegnarle tutte scalda il telefono
       const b = p.c.canvas.getBoundingClientRect(); if (b.right < 0 || b.left > innerWidth || b.bottom < 0 || b.top > innerHeight) continue;
-      drawSample(p.c, p.style || keys[k % keys.length], t, S.poster, p.font); // Tutti diversi: gira tra gli stili
+      drawSample(p.c, p.style || keys[k % keys.length], t, S.poster, p.font, null, caseNow()); // Tutti diversi: gira tra gli stili
     }
     prevRaf = requestAnimationFrame(loop);
   };
@@ -313,6 +315,8 @@ function renderOpts() {
   document.querySelectorAll("#cQuick button").forEach((b) => b.classList.toggle("on", +b.dataset.n === o.count));
   $("#crea").textContent = S.whole ? "Metti il testo" : `Crea ${o.count} Reel`;
   document.querySelectorAll("#durSeg button").forEach((b) => b.classList.toggle("on", +b.dataset.d === o.maxDur));
+  $("#caseSeg [data-c=\"\"]").hidden = !!S.simple; document.querySelectorAll("#caseSeg button").forEach((b) => b.classList.toggle("on", b.dataset.c === (caseNow() || "")));
+  $("#fxOpts").hidden = !!S.whole;
   $("#intensity").value = o.intensity; $("#beatSync").checked = o.beatSync; $("#reduceFlashes").checked = o.reduceFlashes; $("#autoEmoji").checked = !!o.emoji;
 }
 // quanti Reel: numero libero (9999 è solo il massimo di cifre della casella)
@@ -325,6 +329,7 @@ $("#cNum").onblur = () => renderOpts();
 $("#cNum").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
 document.querySelectorAll("#cQuick button").forEach((b) => (b.onclick = () => setCount(+b.dataset.n)));
 document.querySelectorAll("#durSeg button").forEach((b) => (b.onclick = () => { S.opts.maxDur = +b.dataset.d; saveOpts(); renderOpts(); }));
+document.querySelectorAll("#caseSeg button").forEach((b) => (b.onclick = () => { S.opts[S.simple ? "caseS" : "caseM"] = b.dataset.c; saveOpts(); renderOpts(); }));
 $("#intensity").oninput = (e) => { S.opts.intensity = +e.target.value; saveOpts(); };
 $("#beatSync").onchange = (e) => { S.opts.beatSync = e.target.checked; saveOpts(); };
 $("#reduceFlashes").onchange = (e) => { S.opts.reduceFlashes = e.target.checked; saveOpts(); };
@@ -405,34 +410,39 @@ async function cloudReady(sig) {
   const { why } = await cloudFetch({}, 8000, sig, async (r) => ({ why: r.status === 400 ? null : await whyNot(r) }));
   return why;
 }
-/** Divide l'audio (16 kHz) in pezzi di circa 2 minuti, tagliando nel punto più silenzioso: ogni invio resta piccolo. */
-function pieces(a16, sr = 16000, max = 120, look = 15) {
-  const out = []; let from = 0;
-  while (a16.length - from > (max + 30) * sr) {
-    const win = Math.round(sr * 0.3), hop = Math.round(sr * 0.1), end = from + max * sr; let cut = end, low = Infinity;
-    for (let p = end - look * sr; p + win <= end; p += hop) { let e = 0; for (let i = p; i < p + win; i++) e += a16[i] * a16[i]; if (e < low) { low = e; cut = p + (win >> 1); } }
-    out.push([from, cut]); from = cut;
-  }
-  out.push([from, a16.length]); return out;
-}
-/** Trascrive online. Restituisce { words } oppure { why }. */
+/** Trascrive online a pezzi corti (vedi shorts), tre alla volta, poi li ricuce. Restituisce { words } oppure { why }. */
 async function cloudHeard(a16, sig) {
   const lang = { italian: "it", neapolitan: "it", english: "en", spanish: "es", french: "fr" }[$("#lang").value] || "";
   const vocab = [...new Set(dict().map(([, to]) => to))].slice(0, 40).join(", ");
   const prompt = ($("#lang").value === "neapolitan" ? "Rap in napoletano. " : "") + (vocab ? "Nomi e parole: " + vocab + "." : "");
-  const P = pieces(a16), all = [];
-  for (const [k, [from, to]] of P.entries()) {
-    const t0 = performance.now(), est = (to - from) / 16000 / 30 + 4;
-    const timer = setInterval(() => work.set(0.2 + 0.75 * (k + 1 - Math.exp(-((performance.now() - t0) / 1000) / est)) / P.length), 300);
-    try {
-      // 90 secondi per ogni pezzo (al massimo ~4,8 MB), non per tutto l'audio
-      const r = await cloudFetch({ body: wav16(a16.subarray(from, to)), headers: { "Content-Type": "audio/wav", "x-lang": lang, "x-prompt": encodeURIComponent(prompt) } }, 90000, sig,
-        async (r) => (r.ok ? await r.json() : { why: await whyNot(r) }));
-      if (r.why) return { why: r.why };
-      const off = from / 16000, starts = new Set((r.segs || []).map((t) => t.toFixed(2)));
-      for (const w of r.words || []) { const t = clean(w.w); if (t) all.push({ w: t, s: w.s + off, e: Math.max(w.e, w.s + 0.08) + off, ...(starts.has((+w.s).toFixed(2)) ? { ls: true } : {}), ...(w.d ? { d: true, alt: w.alt } : {}) }); } // d = parola dubbia: il secondo ascolto sente altro
-    } finally { clearInterval(timer); }
+  const loud = level(a16), dur = a16.length / 16000;
+  /** Un ascolto da a a b secondi: [{w, s, e, b?, d?, alt?}] nei tempi dell'audio intero. b = comincia una frase. */
+  const listen = async (a, b) => {
+    const body = wav16(loud.subarray(Math.round(a * 16000), Math.round(b * 16000)));
+    for (let k = 0; ; k++) {
+      const r = await cloudFetch({ body, headers: { "Content-Type": "audio/wav", "x-lang": lang, "x-prompt": encodeURIComponent(prompt) } }, 45000, sig, async (r) => (r.ok ? await r.json() : { why: await whyNot(r) }));
+      if (r.why && r.why !== "code" && r.why !== "off" && k < 2) { await new Promise((ok) => setTimeout(ok, 2500 + k * 5000)); if (sig.aborted) throw stopped(); continue; } // occupata: ci riprovo tra poco
+      if (r.why) return r;
+      const ws = r.words || [], starts = new Set((r.segs || []).map((t) => t.toFixed(2)));
+      return { words: ws.map((w, i) => ({ w: clean(w.w), s: w.s + a, e: Math.max(w.e, w.s + 0.08) + a, ...(!i || starts.has((+w.s).toFixed(2)) || /[.,?!]$/.test(ws[i - 1].w) ? { b: true } : {}), ...(starts.has((+w.s).toFixed(2)) ? { ls: true } : {}), ...(w.d ? { d: true, alt: w.alt } : {}) })).filter((w) => w.w) }; // d = parola dubbia: il secondo ascolto sente altro
+    }
+  };
+  const P = shorts(a16), got = new Array(P.length); let next = 0, done = 0, why = null;
+  const worker = async () => { while (next < P.length && !why) { const k = next++, r = await listen(Math.max(0, P[k][0] - 1.5), Math.min(dur, P[k][1] + 1.5)); if (r.why) why = r.why; else { got[k] = r.words; work.set(0.2 + 0.65 * (++done / P.length)); } } };
+  await Promise.all([worker(), worker(), worker()]);
+  if (why) return { why };
+  let all = got.reduce((A, B, k) => (k ? sew(A, B, P[k][0]) : B), []);
+  // dove c'è voce ma non è uscito niente riascolto spostando un po' il pezzo
+  let more = 0;
+  for (const [from, to] of holes(all, a16).slice(0, 4)) for (let a = from; to - a > 2.5 && more < 6; a += 10) {
+    more++; work.set(0.88, "Riascolto un pezzo", "Qui c'è voce ma non avevo capito le parole.");
+    const r = await listen(a, Math.min(dur, a + 11, to + 1)); if (r.why) break;
+    const W = r.words.filter((w) => w.s >= a - 0.1 && w.s < Math.min(to, a + 10)), hi = Math.min(to, a + 10);
+    if (W.length >= 4 && new Set(W.map((w) => w.w.toLowerCase())).size > W.length * 0.45) all = [...all.filter((w) => w.s < a - 0.05 || w.s >= hi), ...W].sort((x, y) => x.s - y.s);
   }
+  all = tighten(all, a16);
+  for (let i = 1; i < all.length; i++) if (all[i].s < all[i - 1].s + 0.03) all[i].s = all[i - 1].s + 0.03; // sempre in ordine
+  for (const w of all) w.e = Math.max(w.e, w.s + 0.08);
   return all.length ? { words: all } : { why: "empty" };
 }
 /** Audio mono 16 kHz in un file WAV. */
@@ -922,94 +932,249 @@ $("#wReset").onclick = () => { edit((w) => { delete w.color; delete w.scale; del
 $("#wDone").onclick = () => { $("#wordSheet").close(); };
 $("#wordSheet").addEventListener("close", () => { try { hearSrc?.stop(); } catch {} if (wSel && S.reels[wSel.i]) { const now = S.reels[wSel.i].words[wSel.wi]?.w; if (now && now !== wSel.was) { learn([wSel.was], now); spread(); } refreshPage(wSel.i); play(wSel.i); } });
 
-// ── EDIT: il testo si trascina col dito sul Reel, come in un'app di montaggio
-let ed = null; // { i, scope: all|line|word, tab, ids: parole scelte, wi, undo: [], teach: [] }
-const EDKEYS = ["ox", "oy", "tsize", "tcolor", "title"];
+// ── EDIT: come Final Cut Pro. Sopra il video, sotto la timeline: i testi sono pezzi viola che si trascinano, si allungano dai bordi e si tagliano.
+let ed = null; // { i, ids: parole scelte, all: tutto il testo, words: timeline a parole, z: pixel al secondo, tab, undo, redo }. Le correzioni fatte qui valgono solo qui
+const EDKEYS = ["ox", "oy", "tsize", "tcolor", "tcase", "fixed", "title"], TLPAD = 14, TLH = { rule: 22, clip: 28, clipH: 40, film: 74, filmH: 40, wave: 116, waveH: 34, tot: 152 };
 const edReel = () => S.reels[ed.i];
 const edShot = () => { const r = edReel(), o = { words: structuredClone(r.words) }; for (const k of EDKEYS) o[k] = r[k]; return o; };
 const edPut = (o) => { const r = edReel(); r.words = structuredClone(o.words); for (const k of EDKEYS) o[k] == null ? delete r[k] : (r[k] = o[k]); };
-/** Prima di ogni modifica: così la freccia torna indietro di un passo. */
-function edMark() { ed.undo.push(edShot()); if (ed.undo.length > 60) ed.undo.splice(1, 1); $("#edUndo").disabled = false; }
+/** Prima di ogni modifica: così si torna indietro di un passo. Dalla prima modifica le frasi restano quelle che vedi (fixed). */
+function edMark() {
+  ed.undo.push(edShot()); if (ed.undo.length > 80) ed.undo.splice(1, 1); ed.redo = [];
+  const r = edReel(); if (!r.fixed) { const L = linesOf(r); for (const w of r.words) delete w.ls; for (const g of L) r.words[g[0]].ls = true; r.fixed = true; }
+}
+function edStep(from, to) { edStop(); const o = ed[from].pop(); if (!o) return; ed[to].push(edShot()); edPut(o); edGo(P.t, true); }
 function openEdit(i) {
   pause(false); if (P.i !== i) { P.i = i; P.t = 0; }
-  const r = S.reels[i], pg = pageAt(i);
-  ed = { i, scope: "all", tab: "move", ids: [], wi: null, undo: [], teach: [], cv: pg.querySelector("canvas"), first: null }; ed.first = edShot();
-  $("#edStage").append(ed.cv); $("#edUndo").disabled = true; $("#edTime").max = r.dur;
-  $("#editor").showModal(); edPick(P.t, true);
+  const pg = pageAt(i);
+  ed = { i, ids: [], all: false, words: false, tab: "text", z: innerWidth < 760 ? 64 : 90, undo: [], redo: [], cv: pg.querySelector("canvas"), first: null }; ed.first = edShot();
+  $("#edStage").append(ed.cv); $("#editor").showModal();
+  edPeaks(); edThumbs(); edGo(P.t, true); const t = $("#tl"); t.scrollLeft = P.t * ed.z - t.clientWidth / 3; edTime();
 }
-const edLine = (t) => { const L = linesOf(edReel()), ws = edReel().words; let g = L[0] || []; for (const l of L) if (ws[l[0]].s <= t + 0.01) g = l; return g; };
-/** Un momento in cui queste parole si vedono tutte (o almeno l'ultima). */
-const edMoment = (ids) => { const r = edReel(), ws = r.words, w = ws[ids[ids.length - 1]], nx = ws[ids[ids.length - 1] + 1]; return Math.min(r.dur - 0.02, w.s + Math.min(0.25, nx ? Math.max(0.03, (nx.s - w.s) * 0.6) : 0.25)); };
-/** Sceglie la frase che c'è al tempo t. go: ci va anche il video. */
-function edPick(t, go, wi) {
-  const g = edLine(t); ed.ids = g; ed.wi = wi ?? (g.includes(ed.wi) ? ed.wi : g[0] ?? null);
-  if (go && g.length) t = edMoment(ed.scope === "word" && ed.wi != null ? [ed.wi] : g);
-  P.t = t; edUi(); edSeek();
+/** I pezzi della timeline: frasi, oppure parole. */
+function edClips() {
+  const r = edReel(), L = spans(r); if (!ed.words) return L;
+  return L.flatMap((g) => g.ids.map((i, k) => ({ ids: [i], s: r.words[i].s, e: Math.max(r.words[i].s + 0.05, g.ids[k + 1] != null ? r.words[g.ids[k + 1]].s : g.e), last: g.ids[k + 1] == null })));
 }
-const edSel = () => (ed.scope === "word" && ed.wi != null ? [ed.wi] : ed.ids);
+const edSel = () => (ed.all ? edReel().words.map((_, k) => k) : ed.ids);
+const edAt = (t) => edClips().find((c) => t >= c.s - 0.001 && t < c.e);
+/** Va al tempo t. pick: sceglie il testo che c'è lì. */
+function edGo(t, pick) {
+  P.t = Math.max(0, Math.min(edReel().dur - 0.02, t)); if (pick && !ed.all) ed.ids = edAt(P.t)?.ids || [];
+  edUi(); edSeek();
+}
+/** Sceglie un pezzo e porta il video dove si legge. */
+function edPick(ids) { ed.all = false; ed.ids = ids; const c = edClips().find((x) => x.ids[0] === ids[0]); if (c && !(P.t >= c.s && P.t < c.e)) P.t = c.s + Math.min(0.1, (c.e - c.s) / 2); edUi(); edSeek(); }
+/** Sceglie il pezzo che contiene questa parola (dopo una modifica i posti cambiano). */
+const edFind = (w) => { const k = edReel().words.indexOf(w), c = edClips().find((x) => x.ids.includes(k)); if (c) edPick(c.ids); else edGo(P.t, true); };
+
 function edUi() {
-  const r = edReel(), L = linesOf(r), ws = r.words, k = L.findIndex((l) => l[0] === ed.ids[0]);
-  $("#edTime").value = P.t; $("#edClock").textContent = clock(P.t);
-  $("#edLines").innerHTML = ed.scope === "word" ? ed.ids.map((i) => `<button data-w="${i}" class="${i === ed.wi ? "on" : ""}">${esc(ws[i].w)}</button>`).join("")
-    : L.map((l, n) => `<button data-l="${n}" class="${n === k ? "on" : ""}">${esc(l.map((i) => ws[i].w).join(" "))}</button>`).join("");
-  $("#edLines").querySelectorAll("button").forEach((b) => (b.onclick = () => { edStop(); b.dataset.w != null ? edPick(ws[+b.dataset.w].s, true, +b.dataset.w) : edPick(ws[L[+b.dataset.l][0]].s, true); }));
-  const on = $("#edLines .on"); if (on) $("#edLines").scrollLeft = on.offsetLeft - $("#edLines").offsetLeft - 60;
-  document.querySelectorAll("#edScope button").forEach((b) => b.classList.toggle("on", b.dataset.c === ed.scope));
-  document.querySelectorAll("#edTabs button").forEach((b) => b.classList.toggle("on", b.dataset.p === ed.tab));
-  $("#edHint").textContent = !ws.length ? "Qui non c'è testo: aggiungilo da «Testo»" : ed.tab === "move" ? "Trascina il testo dove vuoi" : "";
-  edPane();
+  const r = edReel(), C = edClips(), ws = r.words, sel = new Set(edSel()); $("#edUndo").disabled = !ed.undo.length; $("#edRedo").disabled = !ed.redo.length;
+  $("#tlIn").style.width = r.dur * ed.z + TLPAD * 2 + "px";
+  $("#tlClips").innerHTML = C.map((c, n) => `<div class="tc${sel.has(c.ids[0]) ? " on" : ""}" data-n="${n}" style="left:${(TLPAD + c.s * ed.z).toFixed(1)}px;width:${Math.max(3, (c.e - c.s) * ed.z - 1).toFixed(1)}px"><i></i><span>${esc(c.ids.map((i) => ws[i].w).join(" "))}</span><i class="r"></i></div>`).join("");
+  $("#edAll").classList.toggle("on", ed.all); $("#edWords").classList.toggle("on", ed.words);
+  $("#edCase").textContent = isLow(r) ? "aa" : "AA";
+  document.querySelectorAll("#edTools [data-p]").forEach((b) => b.classList.toggle("on", b.dataset.p === ed.tab));
+  $("#edHint").textContent = ed.note || (!ws.length ? "Qui non c'è testo: tocca «Aggiungi»" : ""); ed.note = "";
+  edPane(); edTime(); edWave();
 }
 const edApply = (f) => { const r = edReel(); for (const i of edSel()) f(r.words[i]); };
+/** La riga sotto il video: il testo scelto, la grandezza o il colore. */
 function edPane() {
-  const r = edReel(), B = $("#edPane"), sel = edSel(), w = r.words[sel[0]], all = ed.scope === "all";
-  if (!w) { B.innerHTML = ""; return; }
-  if (ed.tab === "move") {
-    B.innerHTML = `<button class="eb" data-x="mid">Al centro</button><button class="eb" data-x="back">Com'era</button>${all && S.reels.length > 1 ? `<button class="eb" data-x="every">Su tutti i Reel</button>` : ""}`;
-    B.querySelector('[data-x="mid"]').onclick = () => { edMark(); const b = boxOf(r, P.t, sel); if (b) edShift(0.5 - (b.x0 + b.x1) / 2, 0); edPaint(); };
-    B.querySelector('[data-x="back"]').onclick = () => { edMark(); if (all) { delete r.ox; delete r.oy; r.words.forEach((x) => { delete x.dx; delete x.dy; }); } else edApply((x) => { delete x.dx; delete x.dy; }); edPaint(); };
-    B.querySelector('[data-x="every"]')?.addEventListener("click", () => {
-      for (const o of S.reels) if (o !== r && o.aura == null) { for (const k of ["ox", "oy", "tsize", "tcolor"]) r[k] == null ? delete o[k] : (o[k] = r[k]); changed(o); }
-      ed.every = true; toast(`Fatto: stessa posizione, grandezza e colore su tutti i ${S.reels.length} Reel.`);
-    });
-  } else if (ed.tab === "text") {
-    const ids = ed.scope === "word" ? sel : ed.ids;
-    B.innerHTML = `<input class="field" id="edText" enterkeyhint="done" autocomplete="off" /><button class="eb x" id="edDel" aria-label="Togli">${ico("x")}</button>`;
-    const inp = $("#edText"), was = ids.map((i) => r.words[i].w).join(" "), base = structuredClone(r.words); let marked = false; inp.value = was;
-    const put = (text) => { // riparto sempre dalle parole di prima: i tempi non si rovinano mentre scrivi
-      const old = r.words; r.words = structuredClone(base); const nw = rewrite(r, ids, text, false); if (!nw) { r.words = old; return; }
-      if (!marked) { const now = r.words; r.words = base; edMark(); r.words = now; marked = true; }
-      if (ed.scope !== "word" || base[ids[0]].ls) nw[0].ls = true; if (ed.scope !== "word" && r.words[ids[ids.length - 1] + 1]) r.words[ids[ids.length - 1] + 1].ls = true; // la frase resta una frase
-      r.words.splice(ids[0], ids.length, ...nw); ed.ids = ed.scope === "word" ? edLine(base[ids[0]].s) : nw.map((_, k) => ids[0] + k); edPaint();
-    };
-    inp.oninput = () => put(inp.value);
-    inp.onkeydown = (e) => { if (e.key === "Enter") inp.blur(); };
-    inp.onchange = () => { if (!inp.value.trim()) { inp.value = was; put(was); } else if (inp.value.trim() !== was) ed.teach.push([was, inp.value.trim()]); edUi(); };
-    $("#edDel").onclick = () => { edMark(); const nx = r.words[ids[ids.length - 1] + 1]; if (nx && r.words[ids[0]].ls) nx.ls = true; const t = r.words[ids[0]].s; r.words.splice(ids[0], ids.length); ed.wi = null; edPick(t, true); };
-  } else if (ed.tab === "size") {
-    B.innerHTML = `<span class="aa small">A</span><input type="range" id="edSize" min="0.5" max="2.5" step="0.05" value="${(all ? r.tsize : w.scale) || 1}" /><span class="aa">A</span>`;
-    let m = false; $("#edSize").oninput = (e) => { if (!m) { edMark(); m = true; } const v = +e.target.value; all ? (r.tsize = v) : edApply((x) => (x.scale = v)); edPaint(); }; $("#edSize").onchange = () => (m = false);
+  const r = edReel(), B = $("#edPane"), sel = edSel(), w = r.words[sel[0]], all = ed.all;
+  if (!w) { B.innerHTML = `<p class="edempty">Tocca un testo nella timeline</p>`; return; }
+  const every = all && S.reels.length > 1 ? `<button class="eb s" data-x="every">Su tutti i Reel</button>` : "";
+  if (ed.tab === "size") {
+    B.innerHTML = `<span class="aa small">A</span><input type="range" id="edSize" min="0.5" max="2.5" step="0.05" value="${(all ? r.tsize : w.scale) || 1}" aria-label="Grandezza" /><span class="aa">A</span>${every}`;
+    let m = false; $("#edSize").oninput = (e) => { if (!m) { edMark(); m = true; } const v = +e.target.value; all ? (r.tsize = v) : edApply((x) => (x.scale = v)); edPaint(); }; $("#edSize").onchange = () => { m = false; $("#edUndo").disabled = false; };
   } else if (ed.tab === "color") {
     const c0 = all ? r.tcolor : w.color;
-    B.innerHTML = `<div class="colors">${["#f4b414", ...COLORS].map((c) => `<button data-c="${c}" style="background:${c}" class="${c0 === c ? "on" : ""}" aria-label="Colore ${c}"></button>`).join("")}</div>`;
-    B.querySelectorAll("button").forEach((b) => (b.onclick = () => { edMark(); const c = b.dataset.c; if (all) { r.tcolor = c; r.words.forEach((x) => delete x.color); } else edApply((x) => (x.color = c)); edPane(); edPaint(); }));
-  } else {
-    B.innerHTML = `<button class="eb" data-d="-0.1">◀ Prima</button><button class="eb" data-x="hear">Riascolta</button><button class="eb" data-d="0.1">Dopo ▶</button>`;
-    B.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { edMark(); edTimeShift(+b.dataset.d); }));
-    B.querySelector('[data-x="hear"]').onclick = () => { P.t = Math.max(0, r.words[sel[0]].s - 0.6); edPlay(); };
+    B.innerHTML = `<div class="colors">${["#f4b414", ...COLORS].map((c) => `<button data-c="${c}" style="background:${c}" class="${c0 === c ? "on" : ""}" aria-label="Colore ${c}"></button>`).join("")}</div>${every}`;
+    B.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { edMark(); const c = b.dataset.c; if (all) { r.tcolor = c; r.words.forEach((x) => delete x.color); } else edApply((x) => (x.color = c)); edUi(); edPaint(); }));
+  } else if (all) {
+    B.innerHTML = `<button class="eb" data-x="mid">Al centro</button><button class="eb" data-x="back">Posizione di prima</button>${every}`;
+    B.querySelector('[data-x="mid"]').onclick = () => { edMark(); const b = boxOf(r, P.t); if (b) edShift(0.5 - (b.x0 + b.x1) / 2, 0); edUi(); edPaint(); };
+    B.querySelector('[data-x="back"]').onclick = () => { edMark(); delete r.ox; delete r.oy; r.words.forEach((x) => { delete x.dx; delete x.dy; }); edUi(); edPaint(); };
+  } else edTextRow(B, r, sel);
+  B.querySelector('[data-x="every"]')?.addEventListener("click", () => {
+    for (const o of S.reels) if (o !== r && o.aura == null) { for (const k of ["ox", "oy", "tsize", "tcolor", "tcase"]) r[k] == null ? delete o[k] : (o[k] = r[k]); changed(o); }
+    ed.every = true; toast(`Fatto: stessa posizione, grandezza e colore su tutti i ${S.reels.length} Reel.`);
+  });
+}
+function edTextRow(B, r, ids) {
+  B.innerHTML = `<input class="field" id="edText" enterkeyhint="done" autocomplete="off" autocapitalize="off" aria-label="Testo scelto" />`;
+  const inp = $("#edText"), was = ids.map((i) => r.words[i].w).join(" "), base = structuredClone(r.words), first = base[ids[0]], tail = base[ids[ids.length - 1]]; let marked = false; inp.value = was;
+  const put = (text) => { // riparto sempre dalle parole di prima: i tempi non si rovinano mentre scrivi
+    const old = r.words; r.words = structuredClone(base); const nw = rewrite(r, ids, text, false); if (!nw) { r.words = old; return; }
+    if (!marked) { const now = r.words; r.words = old; edMark(); if (!ed.words) { now.forEach((w, k) => (r.words[k].ls ? (w.ls = true) : delete w.ls)); base.forEach((w, k) => (r.words[k].ls ? (w.ls = true) : delete w.ls)); } r.words = now; marked = true; }
+    nw.forEach((w) => delete w.ls); if (first.ls || !ed.words) nw[0].ls = true; if (tail.h != null) nw[nw.length - 1].h = tail.h;
+    r.words.splice(ids[0], ids.length, ...nw); ed.ids = nw.map((_, k) => ids[0] + k); const el = $("#tlClips .on span"); if (el) el.textContent = text; edPaint();
+  };
+  inp.oninput = () => put(inp.value);
+  inp.onfocus = () => edStop();
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") inp.blur(); };
+  inp.onchange = () => { if (!inp.value.trim()) { inp.value = was; put(was); } if (ed.words) ed.ids = ed.ids.slice(0, 1); edUi(); };
+}
+
+// ── timeline
+const tx = (t) => TLPAD + t * ed.z, xt = (x) => (x - TLPAD) / ed.z;
+/** Posizione della testina e orologio. In riproduzione la timeline scorre da sola. */
+function edTime(follow) {
+  const x = tx(P.t), T = $("#tl"); $("#tlHead").style.transform = `translateX(${x}px)`; $("#edClock").textContent = clock(P.t);
+  if (follow && (x > T.scrollLeft + T.clientWidth * 0.6 || x < T.scrollLeft)) T.scrollLeft = x - T.clientWidth * (x < T.scrollLeft ? 0.1 : 0.6);
+}
+function edZoom(z, at) {
+  const T = $("#tl"), r = edReel(), min = (T.clientWidth - TLPAD * 2) / r.dur, x = at ?? tx(P.t) - T.scrollLeft, t = xt(T.scrollLeft + x);
+  ed.z = Math.max(Math.min(min, 60), Math.min(420, z)); $("#tlIn").style.width = r.dur * ed.z + TLPAD * 2 + "px"; T.scrollLeft = tx(t) - x; edUi();
+}
+/** Forma d'onda del Reel, un valore ogni 10 ms. */
+function edPeaks() {
+  const r = edReel(), b = r.audio || S.audio, L = b.getChannelData(0), hop = b.sampleRate / 100, a0 = r.audio ? 0 : r.a * b.sampleRate, n = Math.ceil(r.dur * 100), K = new Float32Array(n); let top = 0.01;
+  for (let i = 0; i < n; i++) { let m = 0; for (let k = Math.floor(a0 + i * hop), z = Math.min(L.length, k + hop); k < z; k += 5) { const v = Math.abs(L[k]); if (v > m) m = v; } K[i] = m; if (m > top) top = m; }
+  ed.peaks = K; ed.top = top;
+}
+/** Miniature del video: poche, una alla volta, solo mentre non si riproduce. */
+async function edThumbs() {
+  const me = ed, r = edReel(), n = Math.max(6, Math.min(PHONE ? 26 : 48, Math.ceil(r.dur / 0.8))); me.th = r.dur / n; me.thumbs = [];
+  await new Promise((ok) => setTimeout(ok, 350));
+  for (let k = 0; k < n; k++) {
+    while (ed === me && (me.run || me.busy || me.drag)) await new Promise((ok) => setTimeout(ok, 200)); if (ed !== me) return;
+    const p = at(r, (k + 0.5) * me.th), im = await frameAt(files()[p.clip], p.src).catch(() => null); if (ed !== me) return; if (!im) continue;
+    const c = document.createElement("canvas"); c.width = 46; c.height = 80; c.getContext("2d").drawImage(im, 0, 0, 46, 80); me.thumbs[k] = c; edWave();
   }
 }
-/** Sposta nel tempo le parole scelte, senza scavalcare le vicine. */
-function edTimeShift(d) {
-  const r = edReel(), ws = r.words, sel = ed.scope === "all" ? ws.map((_, k) => k) : edSel(), a = sel[0], b = sel[sel.length - 1];
-  const lo = a ? ws[a - 1].s + 0.05 - ws[a].s : -ws[a].s, hi = (ws[b + 1] ? ws[b + 1].s - 0.05 : r.dur - 0.1) - ws[b].s; d = Math.max(Math.min(0, lo), Math.min(Math.max(0, hi), d));
-  for (const k of sel) { ws[k].s = Math.max(0, ws[k].s + d); ws[k].e = Math.max(ws[k].s + 0.05, ws[k].e + d); }
-  P.t = edMoment(edSel()); edUi(); edSeek();
-  $("#edHint").textContent = Math.abs(d) < 0.001 ? "Non c'è più spazio" : `${ed.scope === "all" ? "Tutto il testo" : ed.scope === "word" ? "La parola" : "La frase"} ${d > 0 ? "dopo" : "prima"} di ${Math.abs(d).toFixed(1).replace(".", ",")} s`;
+/** Righello, video e audio: disegno solo la parte che si vede. */
+let waveRaf = 0;
+function edWave() { cancelAnimationFrame(waveRaf); waveRaf = requestAnimationFrame(() => {
+  if (!ed) return; const T = $("#tl"), cv = $("#tlCv"), w = T.clientWidth, h = TLH.tot, d = Math.min(3, devicePixelRatio || 1), r = edReel(), sl = T.scrollLeft, z = ed.z, c = cv.getContext("2d");
+  if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = h * d; cv.style.width = w + "px"; cv.style.height = h + "px"; } c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+  const x0 = Math.max(0, TLPAD - sl), x1 = Math.min(w, tx(r.dur) - sl); if (x1 <= x0) return;
+  const stepS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60].find((s) => s * z >= 58) || 60; c.font = "10px -apple-system, sans-serif"; c.fillStyle = "#8e8e93"; c.strokeStyle = "#48484a"; c.beginPath();
+  for (let k = Math.max(0, Math.floor(xt(sl) / stepS)); k * stepS <= r.dur; k++) { const x = tx(k * stepS) - sl; if (x > w) break; c.moveTo(x + 0.5, 6); c.lineTo(x + 0.5, TLH.rule); const t = k * stepS; c.fillText(stepS < 1 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}` : fmtT(t), x + 4, 14); for (let q = 1; q < 5; q++) { const y = x + (q * stepS * z) / 5; c.moveTo(y + 0.5, 17); c.lineTo(y + 0.5, TLH.rule); } } c.stroke();
+  // video
+  c.save(); c.beginPath(); c.roundRect ? c.roundRect(x0, TLH.film, x1 - x0, TLH.filmH, 5) : c.rect(x0, TLH.film, x1 - x0, TLH.filmH); c.clip(); c.fillStyle = "#1f3a5f"; c.fillRect(x0, TLH.film, x1 - x0, TLH.filmH);
+  const tw = 23; for (let k = Math.floor((sl - TLPAD) / tw); ; k++) { const x = TLPAD + k * tw - sl; if (x > x1) break; const m = ed.thumbs?.[Math.floor(xt(x + sl + tw / 2) / ed.th)]; if (m && x + tw > x0) c.drawImage(m, x, TLH.film, tw - 0.5, TLH.filmH); }
+  if (r.segs.length > 1) { c.fillStyle = "#000"; for (const s of r.segs) { const x = tx(s.t0) - sl; if (x > x0 && x < x1) c.fillRect(x - 0.75, TLH.film, 1.5, TLH.filmH); } } c.restore();
+  // audio
+  c.fillStyle = "#12351f"; c.fillRect(x0, TLH.wave, x1 - x0, TLH.waveH); c.fillStyle = "#3fbf6d";
+  for (let x = Math.floor(x0); x < x1; x++) { let m = 0; for (let i = Math.max(0, Math.floor(xt(x + sl) * 100)), e = Math.max(i + 1, Math.floor(xt(x + 1 + sl) * 100)); i < e && i < ed.peaks.length; i++) if (ed.peaks[i] > m) m = ed.peaks[i]; const y = Math.pow(m / ed.top, 1.6) * TLH.waveH; c.fillRect(x, TLH.wave + TLH.waveH - y, 1, y); }
+}); }
+$("#tl").addEventListener("scroll", edWave, { passive: true });
+addEventListener("resize", () => ed && edUi());
+
+/** Aggancio come in Final Cut: alla testina, ai bordi degli altri testi, all'inizio e alla fine. */
+function edSnap(t, skip) {
+  const r = edReel(), E = [0, r.dur, P.t]; edClips().forEach((c) => { if (!skip.has(c.ids[0])) E.push(c.s, c.e); });
+  let b = null; for (const x of E) if (Math.abs(x - t) * ed.z < 8 && (b == null || Math.abs(x - t) < Math.abs(b - t))) b = x; return b;
 }
+/** Sposta nel tempo il testo scelto. Le frasi si possono anche scavalcare; le parole restano tra le loro vicine. */
+function edMove(ids, d) {
+  const r = edReel(), ws = r.words, a = ids[0], b = ids[ids.length - 1], mv = (w) => { w.s += d; w.e += d; if (w.h != null) w.h += d; };
+  if (ed.all) { d = Math.max(-ws[0].s, Math.min(r.dur - 0.2 - Math.max(...ws.map((w) => w.s)), d)); ws.forEach(mv); return ws[a]; }
+  if (ed.words) { const lo = a ? ws[a - 1].s + 0.05 : 0, hi = (ws[a + 1] ? ws[a + 1].s : r.dur) - 0.05; d = Math.max(lo - ws[a].s, Math.min(Math.max(lo, hi) - ws[a].s, d)); mv(ws[a]); return ws[a]; }
+  d = Math.max(-ws[a].s, Math.min(r.dur - 0.2 - ws[a].s, d)); const me = ids.map((i) => ws[i]); me.forEach(mv);
+  const G = linesOf(r).map((g) => g.map((i) => ws[i])), mine = G.find((g) => g[0] === me[0]);
+  for (const g of G) if (g !== mine && Math.abs(g[0].s - mine[0].s) < 0.12) { d = mine[0].s >= g[0].s ? g[0].s + 0.12 - mine[0].s : g[0].s - 0.12 - mine[0].s; me.forEach(mv); break; } // mai due testi nello stesso istante
+  r.words = G.sort((x, y) => x[0].s - y[0].s).flat(); return me[0];
+}
+/** Allunga o accorcia il testo scelto da un bordo. */
+function edTrim(c, side, t) {
+  const r = edReel(), ws = r.words, g = c.ids.map((i) => ws[i]), prev = ws[c.ids[0] - 1], last = g[g.length - 1], nx = ws[c.ids[c.ids.length - 1] + 1];
+  if (side < 0) { t = Math.max(prev ? prev.s + 0.08 : 0, Math.min(c.e - 0.15, t)); g.forEach((w, k) => { if (!k || w.s < t + k * 0.03) w.s = t + k * 0.03; w.e = Math.max(w.e, w.s + 0.05); }); }
+  else if (ed.words && !c.last) { nx.s = Math.max(g[0].s + 0.08, Math.min((ws[c.ids[0] + 2]?.s ?? r.dur) - 0.05, t)); nx.e = Math.max(nx.e, nx.s + 0.05); }
+  else last.h = Math.max(g[0].s + 0.15, Math.min(nx ? nx.s : r.dur, t));
+  return g[0];
+}
+$("#tlClips").onpointerdown = (e) => {
+  const el = e.target.closest(".tc"); if (!el || !ed || e.button) return; const touch = e.pointerType === "touch", c = edClips()[+el.dataset.n];
+  if (ed.run) edStop();
+  if (touch && !el.classList.contains("on")) return; // col dito: prima si tocca per sceglierlo, così scorrere resta facile
+  e.preventDefault(); document.activeElement?.blur?.(); el.setPointerCapture(e.pointerId);
+  const T = $("#tl"), B = el.getBoundingClientRect(), hw = Math.min(touch ? 16 : 8, B.width / 3), side = ed.all ? 0 : e.clientX - B.left < hw ? -1 : B.right - e.clientX < hw ? 1 : 0;
+  const X0 = e.clientX + T.scrollLeft, skip = new Set(ed.all ? edSel() : c.ids), ref = ed.all ? edClips()[0] : c, els = ed.all ? [...document.querySelectorAll("#tlClips .tc")] : [el]; let d = 0, on = false;
+  const mv = (m) => {
+    if (!on && Math.abs(m.clientX - e.clientX) < 4) return; if (!on) { on = true; ed.drag = true; document.querySelectorAll("#tlClips .on").forEach((x) => ed.all || x.classList.remove("on")); els.forEach((x) => x.classList.add("on", "mv")); }
+    const V = T.getBoundingClientRect(); if (m.clientX > V.right - 28) T.scrollLeft += 10; else if (m.clientX < V.left + 28) T.scrollLeft -= 10;
+    d = (m.clientX + T.scrollLeft - X0) / ed.z; let s = null;
+    if (side <= 0) { s = edSnap(ref.s + d, skip); if (s != null) d = s - ref.s; } if ((side > 0 || (!side && s == null)) && !ed.all) { s = edSnap(c.e + d, skip); if (s != null) d = s - c.e; }
+    if (side <= 0) d = Math.max(-ref.s, d);
+    $("#tlSnap").hidden = s == null; if (s != null) $("#tlSnap").style.transform = `translateX(${tx(s)}px)`;
+    if (!side) els.forEach((x) => (x.style.transform = `translateX(${d * ed.z}px)`));
+    else { const s1 = side < 0 ? Math.min(c.e - 0.15, c.s + d) : c.s, e1 = side > 0 ? Math.max(c.s + 0.15, c.e + d) : c.e; el.style.left = tx(s1) + "px"; el.style.width = (e1 - s1) * ed.z - 1 + "px"; }
+    $("#edHint").textContent = (side < 0 ? "Inizio " : side > 0 ? "Fine " : "") + clock((side > 0 ? c.e : ref.s) + d) + `  (${d < 0 ? "−" : "+"}${Math.abs(d).toFixed(2).replace(".", ",")} s)`;
+  };
+  const up = (u) => {
+    el.removeEventListener("pointermove", mv); if (!ed) return; ed.drag = false; $("#tlSnap").hidden = true;
+    if (!on || u.type === "pointercancel") { if (on) edUi(); else if (!touch || !ed.all) edPick(c.ids); return; }
+    edMark(); const w = side ? edTrim(c, side, (side < 0 ? c.s : c.e) + d) : edMove(c.ids, d);
+    if (ed.all) edGo(P.t); else { const k = edReel().words.indexOf(w), n = edClips().find((x) => x.ids.includes(k)); if (n && !side) P.t = n.s; edFind(w); }
+  };
+  el.addEventListener("pointermove", mv); for (const n of ["pointerup", "pointercancel"]) el.addEventListener(n, up, { once: true });
+};
+$("#tlClips").onclick = (e) => { const el = e.target.closest(".tc"); if (el && ed && !el.classList.contains("on")) edPick(edClips()[+el.dataset.n].ids); };
+$("#tlClips").ondblclick = () => { if (!ed) return; ed.tab = "text"; ed.all = false; edUi(); $("#edText")?.focus(); $("#edText")?.select(); };
+// la testina si trascina dal righello; un tocco sul video o sull'audio la porta lì
+$("#tlRule").onpointerdown = (e) => {
+  if (!ed) return; e.preventDefault(); edStop(); document.activeElement?.blur?.(); const T = $("#tl"), R = $("#tlRule"), go = (m) => { const V = T.getBoundingClientRect(); if (m.clientX > V.right - 20) T.scrollLeft += 12; else if (m.clientX < V.left + 20) T.scrollLeft -= 12; edGo(xt(m.clientX - V.left + T.scrollLeft), true); };
+  R.setPointerCapture(e.pointerId); go(e); R.addEventListener("pointermove", go); for (const n of ["pointerup", "pointercancel"]) R.addEventListener(n, () => R.removeEventListener("pointermove", go), { once: true });
+};
+$("#tl").onclick = (e) => { if (!ed || e.target.closest(".tc") || e.target.id === "tlRule") return; edStop(); ed.all = false; edGo(xt(e.clientX - $("#tl").getBoundingClientRect().left + $("#tl").scrollLeft), true); };
+$("#tl").addEventListener("wheel", (e) => { if (!ed || !(e.ctrlKey || e.metaKey)) return; e.preventDefault(); edZoom(ed.z * Math.exp(-e.deltaY * 0.01), e.clientX - $("#tl").getBoundingClientRect().left); }, { passive: false });
+{ let g = null; const D = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); // due dita: zoom della timeline
+  $("#tl").addEventListener("touchstart", (e) => { if (e.touches.length === 2 && ed) g = { d: D(e), z: ed.z }; }, { passive: true });
+  $("#tl").addEventListener("touchmove", (e) => { if (g && e.touches.length === 2 && ed) { e.preventDefault(); edZoom((g.z * D(e)) / g.d, (e.touches[0].clientX + e.touches[1].clientX) / 2 - $("#tl").getBoundingClientRect().left); } }, { passive: false });
+  $("#tl").addEventListener("touchend", () => (g = null), { passive: true }); }
+
+// ── strumenti
+document.querySelectorAll("#edTools [data-p]").forEach((b) => (b.onclick = () => { ed.tab = b.dataset.p; if (ed.tab === "text") ed.all = false; if (!ed.all && !ed.ids.length) ed.ids = edAt(P.t)?.ids || []; edUi(); edPaint(); if (ed.tab === "text") $("#edText")?.focus(); }));
+$("#edAll").onclick = () => { edStop(); ed.all = !ed.all; ed.note = ed.all ? "Tutto il testo: trascinalo sul video o nella timeline" : ""; if (ed.all && ed.tab === "text") $("#edText")?.blur(); edGo(P.t, true); };
+$("#edWords").onclick = () => { edStop(); ed.words = !ed.words; ed.all = false; if (ed.words && ed.z < 110) edZoom(130); edGo(P.t, true); };
+$("#edCaseBtn").onclick = () => { const r = edReel(); edMark(); r.tcase = isLow(r) ? "up" : "low"; fontsFor(r.style, r.font).catch(() => {}).then(() => ed && edPaint()); edUi(); edPaint(); };
+$("#edZin").onclick = () => edZoom(ed.z * 1.6); $("#edZout").onclick = () => edZoom(ed.z / 1.6);
+$("#edDel").onclick = edDelete;
+function edDelete() {
+  const sel = edSel(); if (!sel.length) return; edStop(); edMark(); const r = edReel(), nx = r.words[sel[sel.length - 1] + 1]; if (nx && r.words[sel[0]].ls) nx.ls = true;
+  r.words.splice(sel[0], sel.length); ed.all = false; edGo(P.t, true);
+}
+/** Taglia il testo in due alla testina. */
+$("#edCut").onclick = edSplit;
+function edSplit() {
+  edStop(); const r = edReel(), g = spans(r).find((c) => P.t > c.s && P.t < c.e); if (!g) return void ($("#edHint").textContent = "Porta la testina su un testo");
+  if (g.ids.length < 2) return void ($("#edHint").textContent = "È una parola sola: non si può dividere");
+  let k = g.ids.findIndex((i, q) => q && r.words[i].s >= P.t - 0.08); if (k < 1) k = g.ids.length - 1;
+  edMark(); const w = r.words[g.ids[k]], d = P.t - w.s; if (Math.abs(d) < 1.2) { w.s = P.t; w.e = Math.max(w.e, w.s + 0.05); for (let q = k + 1; q < g.ids.length; q++) { const x = r.words[g.ids[q]]; if (x.s < r.words[g.ids[q - 1]].s + 0.03) x.s = r.words[g.ids[q - 1]].s + 0.03; x.e = Math.max(x.e, x.s + 0.05); } }
+  w.ls = true; ed.words = false; edFind(w);
+}
+/** Un testo nuovo alla testina. */
+$("#edAdd").onclick = () => {
+  edStop(); const r = edReel(); edMark(); let t = Math.min(P.t, r.dur - 0.3); if (r.words.some((w) => w.ls && Math.abs(w.s - t) < 0.12)) t += 0.12;
+  const G = linesOf(r).map((g) => g.map((i) => r.words[i])), w = { w: "Testo", s: t, e: t + 0.3, h: Math.min(r.dur, t + 1.5), ls: true };
+  r.words = [...G, [w]].sort((x, y) => x[0].s - y[0].s).flat(); ed.words = false; ed.all = false; ed.tab = "text"; P.t = t + 0.02; edFind(w); $("#edText")?.focus(); $("#edText")?.select();
+};
+$("#edUndo").onclick = () => edStep("undo", "redo"); $("#edRedo").onclick = () => edStep("redo", "undo");
+/** Tastiera, come in Final Cut: spazio, frecce, virgola e punto per spostare di un fotogramma, ⌘B taglia, ⌘Z, ⌘A, canc. */
+$("#editor").addEventListener("keydown", (e) => {
+  if (!ed || /INPUT/.test(e.target.tagName) && e.target.type !== "range") return; const f = 1 / (edReel().fps || 30), cmd = e.metaKey || e.ctrlKey, k = e.key; let ok = true;
+  const near = (dir) => { const C = edClips(), t = P.t, x = dir > 0 ? C.find((c) => c.s > t + 0.01) : [...C].reverse().find((c) => c.s < t - 0.01); if (x) { ed.all = false; edGo(x.s + 0.001, true); edTime(true); } };
+  if (k === " ") ed.run ? $("#edPlay").click() : edPlay();
+  else if (cmd && k.toLowerCase() === "z") e.shiftKey ? edStep("redo", "undo") : edStep("undo", "redo");
+  else if (cmd && k.toLowerCase() === "a") { ed.all = true; edUi(); edPaint(); }
+  else if (cmd && k.toLowerCase() === "b") edSplit();
+  else if (cmd && (k === "+" || k === "=")) edZoom(ed.z * 1.4); else if (cmd && k === "-") edZoom(ed.z / 1.4);
+  else if (cmd) ok = false;
+  else if (k === "ArrowLeft" || k === "ArrowRight") { edStop(); edGo(P.t + (k === "ArrowLeft" ? -f : f) * (e.shiftKey ? 10 : 1), true); edTime(true); }
+  else if (k === "ArrowUp" || k === "ArrowDown") { edStop(); near(k === "ArrowDown" ? 1 : -1); }
+  else if (k === "," || k === "." || k === ";" || k === ":") { if (edSel().length) { edStop(); edMark(); const d = (k === "," || k === ";" ? -f : f) * (e.shiftKey ? 10 : 1), w = edMove(edSel(), d); ed.all ? edGo(P.t) : edFind(w); } }
+  else if (k === "Backspace" || k === "Delete") edDelete();
+  else ok = false;
+  if (ok) e.preventDefault();
+});
+
+// ── il video: si trascina il testo, con i limiti di Instagram
 /** Sposta le parole scelte di una parte dello schermo. */
 function edShift(dx, dy, from) {
   const r = edReel(), z = (v) => (Math.abs(v) < 0.0005 ? 0 : v);
-  if (ed.scope === "all") { r.ox = z((from ? from.ox : r.ox || 0) + dx); r.oy = z((from ? from.oy : r.oy || 0) + dy); }
+  if (ed.all) { r.ox = z((from ? from.ox : r.ox || 0) + dx); r.oy = z((from ? from.oy : r.oy || 0) + dy); }
   else edSel().forEach((i, k) => { const w = r.words[i], f = from?.w[k] || w; w.dx = z((f.dx || 0) + dx); w.dy = z((f.dy || 0) + dy); });
 }
 let edRaf = 0;
@@ -1018,9 +1183,13 @@ function edPaint(guide) {
   cancelAnimationFrame(edRaf); edRaf = requestAnimationFrame(() => { if (!ed || P.playing) return;
     const r = edReel(), pg = pageAt(ed.i), v = videoFor(at(r, P.t).clip), im = ed.img || (v.readyState >= 2 ? v : null), c = pg._ctx; pg._live = true;
     drawFrame(c, r, P.t, im, im?.videoWidth || im?.width, im?.videoHeight || im?.height);
-    const b = boxOf(r, P.t, edSel()); c.save();
-    if (ed.guide) { c.strokeStyle = "#ff6a13"; c.lineWidth = 4; c.beginPath(); c.moveTo(W / 2, 0); c.lineTo(W / 2, H); c.stroke(); }
-    if (b) { c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 4; c.setLineDash([16, 12]); c.strokeRect(b.x0 * W - 16, b.y0 * H - 8, (b.x1 - b.x0) * W + 32, (b.y1 - b.y0) * H + 16); }
+    const b = boxOf(r, P.t, edSel()), under = b && (b.y1 > SAFE.bot + 0.012 || (b.x1 > SAFE.right + 0.01 && b.y1 > 0.5)); c.save();
+    if (ed.guide != null || under) { // dove Instagram copre: descrizione sotto, pulsanti a destra
+      c.fillStyle = under ? "rgba(255,59,48,.38)" : "rgba(0,0,0,.45)"; c.fillRect(0, H * (SAFE.bot + 0.012), W, H); c.fillRect(W * SAFE.right, H * 0.5, W, H * (SAFE.bot + 0.012 - 0.5));
+      c.fillStyle = "#fff"; c.font = "600 34px -apple-system, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(under ? "Qui Instagram copre il testo: spostalo più su" : "Qui sotto Instagram mette la descrizione", W / 2, H * 0.88);
+    }
+    if (ed.guide) { c.strokeStyle = "#ffcc00"; c.lineWidth = 4; c.beginPath(); c.moveTo(W / 2, 0); c.lineTo(W / 2, H); c.stroke(); }
+    if (b) { c.strokeStyle = "#ffcc00"; c.lineWidth = 4; c.strokeRect(b.x0 * W - 16, b.y0 * H - 8, (b.x1 - b.x0) * W + 32, (b.y1 - b.y0) * H + 16); }
     c.restore(); });
 }
 /** Porta il video al tempo P.t e ridisegna. Con richieste ravvicinate conta solo l'ultima. */
@@ -1033,33 +1202,28 @@ async function edSeek() {
   } } finally { me.busy = false; }
 }
 function edPlay() {
-  $("#edPlay use").setAttribute("href", "#i-pause"); $("#edHint").textContent = ""; ed.at = null; play(ed.i); const me = ed; let last = null;
-  const tick = () => { if (ed !== me || !me.run) return; $("#edTime").value = P.t; $("#edClock").textContent = clock(P.t); const g = edLine(P.t); if (g[0] !== last) { last = g[0]; if (ed.tab !== "text" || document.activeElement?.id !== "edText") { ed.ids = g; if (!g.includes(ed.wi)) ed.wi = g[0]; const t = $("#edHint").textContent; edUi(); $("#edHint").textContent = ""; } } requestAnimationFrame(tick); };
+  document.activeElement?.blur?.(); $("#edPlay use").setAttribute("href", "#i-pause"); $("#edHint").textContent = ""; ed.at = null; play(ed.i); const me = ed, C = edClips(), E = [...document.querySelectorAll("#tlClips .tc")]; let on = -1;
+  const tick = () => { if (ed !== me || !me.run) return; edTime(true); const k = C.findIndex((c) => P.t >= c.s && P.t < c.e); if (k !== on) { E[on]?.classList.remove("now"); E[k]?.classList.add("now"); on = k; } requestAnimationFrame(tick); };
   me.run = true; requestAnimationFrame(tick);
 }
-function edStop() { if (!ed?.run) return; ed.run = false; pause(false); $("#edPlay use").setAttribute("href", "#i-play"); ed.at = null; }
-$("#edPlay").onclick = () => { if (ed.run) { edStop(); edPick(P.t, false); } else edPlay(); };
-$("#edTime").oninput = (e) => { edStop(); edPick(+e.target.value, false); };
-document.querySelectorAll("#edScope button").forEach((b) => (b.onclick = () => { edStop(); ed.scope = b.dataset.c; const w = edReel().words; if (ed.ids.length) edPick(w[ed.scope === "word" && ed.wi != null ? ed.wi : ed.ids[0]].s, true, ed.wi); else edUi(); }));
-document.querySelectorAll("#edTabs button").forEach((b) => (b.onclick = () => { edStop(); ed.tab = b.dataset.p; edUi(); edSeek(); if (ed.tab === "text") $("#edText")?.focus(); }));
-$("#edUndo").onclick = () => { edStop(); const o = ed.undo.pop(); if (!o) return; edPut(o); $("#edUndo").disabled = !ed.undo.length; edPick(P.t, false); };
+function edStop() { if (!ed?.run) return; ed.run = false; pause(false); $("#edPlay use").setAttribute("href", "#i-play"); ed.at = null; document.querySelectorAll("#tlClips .now").forEach((x) => x.classList.remove("now")); }
+$("#edPlay").onclick = () => { if (ed.run) { edStop(); edGo(P.t, true); } else edPlay(); };
 $("#edStage").onpointerdown = (e) => {
   if (!ed || e.target !== ed.cv || !edReel().words.length) return; e.preventDefault(); document.activeElement?.blur?.();
-  if (ed.run) { edStop(); edPick(P.t, false); }
+  if (ed.run) { edStop(); edGo(P.t, true); }
   const B = ed.cv.getBoundingClientRect(), x = (e.clientX - B.left) / B.width, y = (e.clientY - B.top) / B.height, hit = wordAt(edReel(), P.t, x, y);
-  if (!boxOf(edReel(), P.t, edSel())) edPick(P.t, true); // qui non c'è scritto niente: vado alla frase più vicina
-  else if (ed.scope === "word" && hit != null && hit !== ed.wi) { ed.wi = hit; edUi(); }
+  if (!ed.all && hit != null && !ed.ids.includes(hit)) edPick(edClips().find((c) => c.ids.includes(hit)).ids);
   const r = edReel(), b0 = boxOf(r, P.t, edSel()); if (!b0) return;
   const from = { ox: r.ox || 0, oy: r.oy || 0, w: edSel().map((i) => ({ dx: r.words[i].dx, dy: r.words[i].dy })) }; let moved = false;
   ed.cv.setPointerCapture(e.pointerId);
   const mv = (m) => {
     let dx = (m.clientX - e.clientX) / B.width, dy = (m.clientY - e.clientY) / B.height; if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 4) return;
-    if (!moved) { moved = true; edMark(); $("#edHint").textContent = ""; }
+    if (!moved) { moved = true; edMark(); $("#edHint").textContent = ""; $("#edUndo").disabled = false; }
     const cx = (b0.x0 + b0.x1) / 2, cy = (b0.y0 + b0.y1) / 2, mid = Math.abs(cx + dx - 0.5) < 0.018; if (mid) dx = 0.5 - cx; // si aggancia al centro
     dx = Math.max(0.03 - cx, Math.min(0.97 - cx, dx)); dy = Math.max(0.03 - cy, Math.min(0.97 - cy, dy)); // non esce mai dallo schermo
     edShift(dx, dy, from); edPaint(mid);
   };
-  const up = () => { ed?.cv.removeEventListener("pointermove", mv); if (ed) edPaint(false); };
+  const up = () => { ed?.cv.removeEventListener("pointermove", mv); if (!ed) return; edPaint(null); if (moved && !ed.all && !ed.told) { ed.told = true; $("#edHint").textContent = "Hai spostato solo questo. Per spostarli tutti tocca «Tutto»"; } };
   ed.cv.addEventListener("pointermove", mv); for (const n of ["pointerup", "pointercancel"]) ed.cv.addEventListener(n, up, { once: true });
 };
 $("#edCancel").onclick = async () => { edStop(); if (ed.undo.length > 2 && !(await ask("Tolgo tutte le modifiche fatte adesso?", "Toglile", "Continua"))) return; edPut(ed.first); ed.drop = true; $("#editor").close(); };
@@ -1068,17 +1232,17 @@ $("#editor").addEventListener("close", () => {
   if (!ed) return; edStop(); cancelAnimationFrame(edRaf); const me = ed, i = me.i, r = S.reels[i], pg = pageAt(i);
   if (!me.drop && me.undo.length) {
     r.title = r.words.slice(0, 6).map((w) => w.w).join(" "); changed(r);
-    for (const [a, b] of me.teach) for (const [x, y] of changes(a.split(" "), b.split(/\s+/))) learn(x, y.join(" "));
   }
-  ed = null; if (pg) pg.prepend(me.cv); if (me.teach.length && !me.drop) spread(); refreshPage(i); play(i);
+  ed = null; if (pg) pg.prepend(me.cv); refreshPage(i); play(i);
 });
 
 // ── Testo del Reel: tutto, una frase o una parola
 let tSel = null;
 const phrases = (ws) => { const out = []; let cur = []; ws.forEach((w, k) => { if (cur.length && (w.ls || w.s - ws[k - 1].e > 0.7 || cur.length >= 7)) { out.push(cur); cur = []; } cur.push(k); }); if (cur.length) out.push(cur); return out; };
+const phrasesOf = (r) => (r.fixed ? linesOf(r) : phrases(r.words));
 function openText(i) {
   const r = S.reels[i]; tSel = { i, tab: "all" };
-  $("#tText").value = phrases(r.words).map((p) => p.map((k) => r.words[k].w).join(" ")).join("\n");
+  $("#tText").value = phrasesOf(r).map((p) => p.map((k) => r.words[k].w).join(" ")).join("\n");
   const nd = r.words.filter((w) => w.d).length;
   document.querySelector('#tTabs button[data-t="word"]').textContent = nd ? `Una parola (${nd})` : "Una parola";
   textTab(nd ? "word" : "all"); $("#textSheet").showModal(); // se ci sono dubbi apro subito lì
@@ -1088,7 +1252,7 @@ function textTab(t) {
   $("#tAll").hidden = t !== "all"; $("#tLine").hidden = t !== "line"; $("#tWord").hidden = t !== "word"; $("#tSave").hidden = t === "word";
   const r = S.reels[tSel.i];
   if (t === "line") {
-    $("#tLines").innerHTML = phrases(r.words).map((p, n) => `<label class="tline"><span>${fmtT(r.words[p[0]].s)}</span><input data-p="${n}" value="${esc(p.map((k) => r.words[k].w).join(" "))}" /></label>`).join("");
+    $("#tLines").innerHTML = phrasesOf(r).map((p, n) => `<label class="tline"><span>${fmtT(r.words[p[0]].s)}</span><input data-p="${n}" value="${esc(p.map((k) => r.words[k].w).join(" "))}" /></label>`).join("");
   }
   if (t === "word") {
     $("#tWords").innerHTML = r.words.map((w, k) => `<button data-k="${k}"${w.d ? ' class="dub"' : ""}>${esc(w.w)}</button>`).join("");
@@ -1107,7 +1271,8 @@ function rewrite(r, idx, text, teach = true) {
   let nw = align(text, heardLike, r.dur) || [];
   if (!nw.length) return null;
   nw = nw.map((w) => ({ ...w, s: Math.max(a, Math.min(b, w.s)), e: Math.max(a, Math.min(b, w.e)) }));
-  for (const w of nw) { const o = old.find((x) => x.w.toLowerCase() === w.w.toLowerCase() && Math.abs(x.s - w.s) < 0.3); if (o) Object.assign(w, { ...o, s: w.s, e: w.e, w: w.w }); }
+  for (const w of nw) { const o = old.find((x) => x.w.toLowerCase() === w.w.toLowerCase() && Math.abs(x.s - w.s) < 0.3); if (o) Object.assign(w, { ...o, s: w.s, e: w.e, w: w.w, ls: w.ls, h: undefined }); }
+  if (old[old.length - 1]?.h != null) nw[nw.length - 1].h = old[old.length - 1].h;
   for (const k of ["dx", "dy", "scale", "color"]) if (old[0][k] != null && old.every((w) => w[k] === old[0][k])) for (const w of nw) w[k] ??= old[0][k]; // resta dove l'avevi messa
   if (teach) for (const [x, y] of changes(old.map((w) => w.w), nw.map((w) => w.w))) learn(x, y.join(" "));
   return nw;
@@ -1119,7 +1284,7 @@ $("#tSave").onclick = () => {
     const nw = estimate($("#tText").value, { voiced: S.an.voiced.slice(Math.floor(r.a * 20), Math.ceil(r.b * 20)), duration: r.dur });
     if (!nw.length) return toast("Scrivi almeno una parola."); r.words = nw; r.own = true; long = nw.length / r.dur > 6; } // own: «Rigenera» tiene queste parole
   else if (tSel.tab === "all") { const nw = rewrite(r, r.words.map((_, k) => k), $("#tText").value); if (!nw) return toast("Scrivi almeno una parola."); r.words = nw; }
-  else { const P = phrases(r.words); let ws = r.words.slice();
+  else { const P = phrasesOf(r); let ws = r.words.slice();
     for (let n = P.length - 1; n >= 0; n--) { const inp = document.querySelector(`#tLines input[data-p="${n}"]`), before = P[n].map((k) => r.words[k].w).join(" ");
       if (!inp || inp.value.trim() === before) continue; const nw = rewrite(r, P[n], inp.value); if (!nw) continue; nw[0].ls = true; ws.splice(P[n][0], P[n].length, ...nw); }
     r.words = ws; }

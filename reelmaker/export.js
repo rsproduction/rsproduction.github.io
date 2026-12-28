@@ -5,6 +5,8 @@ import { at } from "./director.js";
 import { slice } from "./media.js";
 
 const FPS30 = 30;
+/** Video intero: più qualità dell'originale, perché si comprime una seconda volta. Con un tetto al peso totale, o il telefono finisce la memoria. */
+const best = (size, dur) => Math.round(Math.max(8e6, Math.min(24e6, Math.max(12e6, ((size * 8) / dur) * 1.5), (320e6 * 8) / dur)));
 let aacReady = null;
 
 /** Controlla una volta cosa sa fare il browser. */
@@ -54,8 +56,8 @@ export async function exportReel(reel, files, audio, onProgress = () => {}, sign
   const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d", { alpha: false });
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
-  const video = new CanvasSource(canvas, { codec: sup.codec, bitrate: reel.whole ? 12_000_000 : 7_000_000, keyFrameInterval: 2, latencyMode: "quality" });
-  const sound = new AudioBufferSource({ codec: "aac", bitrate: 192_000 });
+  const video = new CanvasSource(canvas, { codec: sup.codec, bitrate: reel.whole ? best(files[0].size, reel.dur) : 7_000_000, keyFrameInterval: 2, latencyMode: "quality" });
+  const sound = new AudioBufferSource({ codec: "aac", bitrate: reel.whole ? 256_000 : 192_000 });
   output.addVideoTrack(video, { frameRate: FPS });
   output.addAudioTrack(sound);
   await output.start();

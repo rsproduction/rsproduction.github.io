@@ -282,23 +282,49 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .edstage canvas:active { cursor: grabbing; }
 .edhint { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: 99px; background: rgba(0,0,0,.6); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; z-index: 1; }
 .edhint:empty { display: none; }
-.edtools { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 8px; background: #121212; }
-.edplay { display: flex; align-items: center; gap: 10px; }
-.edplay button { width: 40px; height: 36px; display: grid; place-items: center; font-size: 20px; }
-.edplay input { flex: 1; min-width: 0; }
-.edplay b { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--sec); width: 46px; text-align: right; }
-#edLines button { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#edScope { margin: 0; }
-#edScope button { height: 32px; font-size: 14px; }
-.edpane { min-height: 48px; display: flex; align-items: center; gap: 8px; }
-.edpane .field { flex: 1; min-width: 0; font-size: 16px; padding: 11px 12px; }
-.edpane .eb { flex: 1; height: 44px; border-radius: 12px; background: var(--card); font-size: 13px; font-weight: 600; padding: 0 8px; }
-.edpane .eb.x { flex: none; width: 48px; color: #ff453a; font-size: 18px; display: grid; place-items: center; }
+.edmain { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.edund { display: flex; gap: 14px; } .flip svg { transform: scaleX(-1); }
+.edpane { flex: none; min-height: 52px; display: flex; align-items: center; gap: 8px; padding: 4px 14px; }
+.edpane .field { flex: 1; min-width: 0; font-size: 16px; padding: 11px 14px; border-radius: 12px; text-align: center; }
+.edpane .field:focus { box-shadow: inset 0 0 0 1.5px #ffcc00; }
+.edpane .eb { flex: 1; height: 40px; border-radius: 12px; background: #2c2c2e; font-size: 13px; font-weight: 600; padding: 0 10px; white-space: nowrap; }
+.edpane .eb.s { flex: none; }
 .edpane input[type=range] { flex: 1; min-width: 0; }
-.edpane .colors { width: 100%; padding: 2px; }
-.edpane .colors button { width: 36px; height: 36px; }
-.edtabs { display: flex; }
-.edtabs button { flex: 1; min-width: 0; height: 36px; font-size: 12.5px; font-weight: 600; color: var(--sec); }
-.edtabs button.on { color: var(--o); }
+.edpane .colors { flex: 1; min-width: 0; padding: 2px; overflow-x: auto; flex-wrap: nowrap; }
+.edpane .colors button { width: 34px; height: 34px; flex: none; }
+.edempty { flex: 1; text-align: center; color: var(--sec); font-size: 14px; margin: 0; }
+.edbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: #1c1c1e; }
+.edbar .tg { height: 32px; padding: 0 12px; border-radius: 9px; background: #2c2c2e; font-size: 13px; font-weight: 600; }
+.edbar .tg.on { background: #ffcc00; color: #000; }
+.edbar .tg.z { width: 36px; padding: 0; font-size: 19px; }
+.edmid { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.edmid button { width: 44px; height: 40px; display: grid; place-items: center; font-size: 22px; }
+.edmid b { font-size: 14px; font-variant-numeric: tabular-nums; min-width: 50px; }
+.tl { flex: none; height: 158px; overflow-x: auto; overflow-y: hidden; background: #161617; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; -webkit-user-select: none; user-select: none; }
+.tl::-webkit-scrollbar { display: none; }
+.tlin { position: relative; height: 152px; min-width: 100%; }
+#tlCv { position: sticky; left: 0; display: block; pointer-events: none; }
+#tlRule { position: absolute; left: 0; right: 0; top: 0; height: 26px; touch-action: none; cursor: ew-resize; }
+#tlClips { position: absolute; left: 0; top: 28px; height: 40px; }
+.tc { position: absolute; top: 0; height: 40px; border-radius: 6px; background: linear-gradient(#8f6bd8, #6b48b5); overflow: hidden; display: flex; align-items: center; font-size: 12px; font-weight: 600; cursor: grab; touch-action: pan-x; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+.tc span { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.tc.on { box-shadow: inset 0 0 0 2.5px #ffcc00; touch-action: none; z-index: 1; background: linear-gradient(#a583ea, #7d58cc); }
+.tc.now { background: linear-gradient(#b79af0, #8f6bd8); }
+.tc.mv { opacity: .92; cursor: grabbing; z-index: 2; }
+.tc i { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; } .tc i.r { left: auto; right: 0; }
+.tc.on i { background: #ffcc00; } .tc.on i::after { content: ""; position: absolute; left: 3px; top: 13px; bottom: 13px; width: 2px; background: #5b4300; border-radius: 1px; }
+.tc.on span { padding: 0 12px; }
+#tlHead { position: absolute; left: -1px; top: 0; width: 2px; height: 152px; background: #ff3b30; pointer-events: none; z-index: 3; }
+#tlHead::before { content: ""; position: absolute; left: -6px; top: 0; border: 7px solid transparent; border-top: 11px solid #ff3b30; border-bottom: 0; }
+#tlSnap { position: absolute; left: 0; top: 0; width: 1.5px; height: 152px; background: #ffcc00; pointer-events: none; z-index: 4; }
+.edtools { flex: none; display: flex; padding: 6px 4px 4px; background: #1c1c1e; }
+.edtools button { flex: 1; min-width: 0; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 10.5px; font-weight: 600; color: #d1d1d6; }
+.edtools svg, .edtools button > b, .rainbow { font-size: 20px; height: 20px; line-height: 20px; } .edtools small { font-size: 14px; }
+.rainbow { width: 20px; border-radius: 50%; background: conic-gradient(#ff3b30, #ffcc00, #34c759, #32ade6, #af52de, #ff3b30); }
+.edtools button.on { color: #ffcc00; }
+.regh { margin: 0 0 -8px; font-weight: 700; } .casehint { margin: -14px 0 0; text-align: left; } #caseSeg button { white-space: nowrap; font-size: clamp(10.5px, 3.1vw, 13px); }
+#fxOpts { display: flex; flex-direction: column; gap: 18px; }
+@media (min-width: 900px) { .editor-sheet { width: 100vw; } .edmain { flex-direction: row; } .edpane { width: 340px; padding: 20px; flex-wrap: wrap; align-content: flex-start; background: #1c1c1e; } .edpane .field, .edpane .colors { flex: 1 1 100%; } .edpane .colors { flex-wrap: wrap; } .edtools { justify-content: center; } .edtools button { flex: 0 0 92px; } }
+@media (max-height: 620px) { .edtools button { height: 42px; } .edbar { padding: 2px 12px; } }
 @media (max-height: 740px) { .page .acts { gap: 11px; } }
 .edstage { outline: none; }

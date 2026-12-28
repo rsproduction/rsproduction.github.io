@@ -330,4 +330,5 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 @media (max-height: 740px) { .page .acts { gap: 11px; } }
 .edstage { outline: none; }
 .fcsteps { text-align: left; margin: 4px 0 14px; padding-left: 22px; font-size: 15px; line-height: 1.4; color: #d1d1d6; } .fcsteps li { margin: 7px 0; }
-#inDlg .big + .big { margin-top: 8px; } #inDlg .abtn { margin-top: 16px; }
+#inDlg .big + .big, #ready .big + .big { margin-top: 8px; } #inDlg .abtn, #ready .big.alt + .abtn { margin-top: 16px; }
+.edend { display: flex; align-items: center; gap: 14px; } #edOpenIn { display: flex; align-items: center; gap: 5px; white-space: nowrap; } #edOpenIn svg { font-size: 18px; }

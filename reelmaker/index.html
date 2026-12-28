@@ -248,7 +248,7 @@
 
   <!-- EDIT: il testo si sposta col dito, come in un'app di montaggio -->
   <dialog class="sheet full editor-sheet" id="editor">
-    <div class="sheet-bar"><button class="tbtn" id="edCancel">Annulla</button><span class="edund"><button class="tbtn" id="edUndo" aria-label="Torna indietro di un passo"><svg><use href="#i-undo"/></svg></button><button class="tbtn flip" id="edRedo" aria-label="Rifai"><svg><use href="#i-undo"/></svg></button></span><button class="tbtn o" id="edDone">Fine</button></div>
+    <div class="sheet-bar"><button class="tbtn" id="edCancel">Annulla</button><span class="edund"><button class="tbtn" id="edUndo" aria-label="Torna indietro di un passo"><svg><use href="#i-undo"/></svg></button><button class="tbtn flip" id="edRedo" aria-label="Rifai"><svg><use href="#i-undo"/></svg></button></span><span class="edend"><button class="tbtn" id="edOpenIn"><svg><use href="#i-clap"/></svg>Apri in</button><button class="tbtn o" id="edDone">Fine</button></span></div>
     <div class="edmain">
       <div class="edstage" id="edStage" tabindex="-1" autofocus><p class="edhint" id="edHint"></p></div>
       <div class="edpane" id="edPane"></div>
@@ -329,6 +329,7 @@
     <p class="wide t20" id="readyTitle">PRONTO</p>
     <p class="sub" id="readyText"></p>
     <button class="big" id="readyShare">Salva nelle Foto</button>
+    <button class="big alt" id="readyIn">Apri in…</button>
     <button class="abtn muted" id="readyClose">Chiudi</button>
   </dialog>
 

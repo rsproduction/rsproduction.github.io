@@ -1238,6 +1238,9 @@ $("#editor").addEventListener("close", () => {
   ed = null; if (pg) pg.prepend(me.cv); refreshPage(i); play(i);
 });
 
+// «Apri in» da dentro Edit: chiude tenendo le modifiche, poi chiede con che programma
+$("#edOpenIn").onclick = () => { const r = S.reels[ed.i]; $("#editor").addEventListener("close", () => { pause(true); inReel = r; $("#inDlg").showModal(); }, { once: true }); $("#editor").close(); };
+
 // ── Testo del Reel: tutto, una frase o una parola
 let tSel = null;
 const phrases = (ws) => { const out = []; let cur = []; ws.forEach((w, k) => { if (cur.length && (w.ls || w.s - ws[k - 1].e > 0.7 || cur.length >= 7)) { out.push(cur); cur = []; } cur.push(k); }); if (cur.length) out.push(cur); return out; };
@@ -1325,6 +1328,7 @@ async function saveReels(reels) {
     toShare = got; afterShare = null; $("#readyClose").textContent = "Chiudi";
     $("#readyTitle").textContent = reels.length > 1 ? `${reels.length} REEL PRONTI` : "REEL PRONTO";
     $("#readyText").textContent = IOS ? "Tocca «Salva nelle Foto», poi «Salva video»." : "Tocca per scaricarlo o mandarlo.";
+    $("#readyIn").hidden = got.length !== 1;
     $("#ready").showModal();
   } catch (e) { exp.off(); fail(e, "Esportazione non riuscita."); }
 }
@@ -1349,6 +1353,7 @@ $("#fcSend").onclick = async () => {
   download(fcFile); toast("Scaricato ✓");
 };
 $("#saveAll").onclick = async () => { pause(false); if (S.reels.length > KEEP) return openBulk(); if (await ask(`Salvare tutti i ${S.reels.length} Reel?`, "Salva nelle Foto")) saveReels(S.reels); };
+$("#readyIn").onclick = () => { inReel = toShare[0][0]; $("#ready").close(); $("#inDlg").showModal(); };
 $("#readyClose").onclick = () => { $("#ready").close(); const f = afterShare; afterShare = null; toShare = []; f?.(false); };
 $("#readyShare").onclick = async () => {
   const fs = toShare.map(([r, b]) => fileOf(r, b)), next = afterShare;
@@ -1403,7 +1408,7 @@ async function saveMany(list, dir) {
         toShare = group; group = [];
         $("#readyTitle").textContent = `REEL ${toShare[0][0].n}-${toShare[toShare.length - 1][0].n} PRONTI`; $("#readyClose").textContent = "Fermati qui";
         $("#readyText").textContent = `Tocca «Salva nelle Foto», poi «Salva video».${k < total - 1 ? " Poi preparo i prossimi." : ""}`;
-        const rs = toShare.map(([x]) => x); $("#ready").showModal();
+        const rs = toShare.map(([x]) => x); $("#readyIn").hidden = true; $("#ready").showModal();
         if (!(await new Promise((go) => (afterShare = go)))) throw stopped();
         rs.forEach(saved);
       }

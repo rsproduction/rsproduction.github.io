@@ -4,7 +4,7 @@ import { W, H, drawFrame } from "./render.js";
 import { at } from "./director.js";
 import { slice } from "./media.js";
 
-const FPS = 30;
+const FPS30 = 30;
 let aacReady = null;
 
 /** Controlla una volta cosa sa fare il browser. */
@@ -50,10 +50,11 @@ export async function frameAt(file, t) { return (await (await small(file)).getCa
  */
 export async function exportReel(reel, files, audio, onProgress = () => {}, signal) {
   const sup = await support(); if (!sup.ok) throw new Error(sup.why);
+  const FPS = reel.fps || FPS30; // video intero: gli stessi fotogrammi al secondo dell'originale
   const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d", { alpha: false });
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
-  const video = new CanvasSource(canvas, { codec: sup.codec, bitrate: 7_000_000, keyFrameInterval: 2, latencyMode: "quality" });
+  const video = new CanvasSource(canvas, { codec: sup.codec, bitrate: reel.whole ? 12_000_000 : 7_000_000, keyFrameInterval: 2, latencyMode: "quality" });
   const sound = new AudioBufferSource({ codec: "aac", bitrate: 192_000 });
   output.addVideoTrack(video, { frameRate: FPS });
   output.addAudioTrack(sound);

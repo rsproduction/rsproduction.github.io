@@ -11,6 +11,7 @@ let uid = 0;
  * I tempi del Reel partono da 0; `a` è dove inizia nel "master" (pezzo di video scelto o canzone).
  */
 export async function makeReels(m, count = 6, seed = Date.now() % 100000, onP = () => {}, signal) {
+  if (m.whole) return [whole(m, seed)];
   let t = performance.now();
   const rest = async (p) => { if (performance.now() - t < 24) return; onP(p); await new Promise((ok) => setTimeout(ok)); if (signal?.aborted) throw new DOMException("Annullato", "AbortError"); t = performance.now(); }; // lascio respirare la pagina
   const wins = count > FEW ? await windowsMany(m, count, seed, rest) : windows(m, count, seed), R = recipes(m, count, seed), share = m.clips.map(() => []); // share: pezzi di clip già usati dagli altri Reel
@@ -23,8 +24,20 @@ export async function makeReels(m, count = 6, seed = Date.now() % 100000, onP = 
 }
 const FEW = 12;
 
+/** EDIT TESTO SEMPLICE con un video già finito: resta intero, senza tagli, zoom o colori nuovi. Aggiungo solo il testo. */
+function whole(m, seed) {
+  const dur = m.dur, words = m.words.map((x, gi) => ({ ...x, gi, key: false, s: Math.max(0, x.s), e: Math.min(dur, x.e) })).filter((x) => x.s < dur - 0.05);
+  return { font: null, id: `r${Date.now().toString(36)}${(uid++).toString(36)}`, n: 1, a: 0, b: dur, dur, style: m.style || "giallo", auto: false, lay: "frase", y: null, pal: null, img: "intatto", cut: "netto", frame: "pieno", seed, whole: true, fps: m.fps,
+    segs: [{ t0: 0, t1: dur, zoom: 1, dx: 0, dy: 0, dr: 0, fx: "none", clip: 0, speed: 1, src: m.partStart }], words: m.opts?.emoji ? autoEmoji(words, seed) : words, title: words.slice(0, 6).map((w) => w.w).join(" "), intensity: 0, calm: true };
+}
+
 /** Un Reel nuovo: altri tagli, altra composizione, altri colori e (quando si può) altro pezzo. Lo stile cambia solo se non l'hai scelto tu. */
 export function regenerate(m, reel, others = [], seed = Date.now() % 100000) {
+  const r = remake(m, reel, others, seed);
+  if (m.simple) for (const k of ["ox", "oy", "tsize", "tcolor"]) if (reel[k] != null) r[k] = reel[k]; // testo semplice: resta dove l'hai messo
+  return r;
+}
+function remake(m, reel, others, seed) {
   const mm = { ...m, style: reel.auto ? null : reel.style, font: reel.font }, rec = recipeUnlike(mm, reel, others.filter((x) => x !== reel), seed);
   const share = m.clips.map((_, c) => reel.segs.filter((s) => s.clip === c).map((s) => s.src)); // non riparte dagli stessi momenti
   // testo incollato a mano in questo Reel: resta sullo stesso pezzo con le sue parole, cambia tutto il resto

@@ -12,6 +12,15 @@ export async function probe(file) {
   return out;
 }
 
+/** Fotogrammi al secondo del video, per esportarlo com'è (sopra i 31 li dimezzo). */
+export async function fpsOf(file) {
+  try {
+    const v = await new Input({ source: new BlobSource(file), formats: ALL_FORMATS }).getPrimaryVideoTrack();
+    let f = (await v.computePacketStats(120)).averagePacketRate; while (f > 31) f /= 2;
+    return f >= 12 ? f : 30;
+  } catch { return 30; }
+}
+
 /** Audio del file tra start ed end (secondi), come AudioBuffer stereo. Prima Mediabunny (legge solo il pezzo), poi il decoder del browser. */
 export async function loadAudio(file, start = 0, end = Infinity) {
   try {
@@ -169,6 +178,26 @@ export function fromWhisper(chunks) {
     .map((x) => ({ ...x, e: Math.max(x.e, x.s + 0.08) }));
 }
 
+/** Buchi dell'ascolto: tratti di almeno `min` secondi dove il suono c'è ma non è uscita quasi nessuna parola. Partono dove comincia la voce (dal silenzio Whisper si blocca). */
+export function holes(words, a16, min = 5, sr = 16000) {
+  const dur = a16.length / sr, hop = sr / 2, R = [];
+  for (let i = 0; i + hop <= a16.length; i += hop) { let e = 0; for (let k = i; k < i + hop; k += 4) e += a16[k] * a16[k]; R.push(Math.sqrt((e * 4) / hop)); }
+  const ref = R.slice().sort((a, b) => a - b)[Math.floor(R.length * 0.6)] || 0; let G = [], cur = 0;
+  for (const w of [...words].sort((a, b) => a.s - b.s)) { if (w.s - cur >= min / 2) G.push([cur, w.s]); cur = Math.max(cur, w.e); } if (dur - cur >= min / 2) G.push([cur, dur]);
+  // poche parole isolate tra due buchi di solito sono inventate: riascolto tutto insieme
+  G = G.reduce((o, g) => { const p = o[o.length - 1]; if (p && g[0] - p[1] < 3) p[1] = g[1]; else o.push(g); return o; }, []);
+  return G.map(([a, b]) => { let i = Math.floor(a * 2); while (i < b * 2 && !(R[i] > ref * 0.12)) i++; return [Math.max(a, i / 2), b]; }).filter(([a, b]) => b - a >= min);
+}
+
+/** Volume livellato: le parti dette piano (intro, voce lontana) diventano forti come il resto, così si capiscono. */
+export function level(a16, sr = 16000) {
+  const hop = sr / 4, n = Math.ceil(a16.length / hop), g = new Float32Array(n + 1), out = new Float32Array(a16.length);
+  for (let i = 0; i < n; i++) { let e = 0, c = 0; for (let k = Math.max(0, (i - 1) * hop); k < Math.min(a16.length, (i + 2) * hop); k += 4) { e += a16[k] * a16[k]; c++; } g[i] = Math.min(5, 0.3 / Math.max(0.02, Math.sqrt(e / c))); }
+  g[n] = g[n - 1];
+  for (let k = 0; k < a16.length; k++) { const i = Math.floor(k / hop), f = k / hop - i; out[k] = Math.max(-1, Math.min(1, a16[k] * (g[i] * (1 - f) + g[i + 1] * f))); }
+  return out;
+}
+
 /** Testo incollato agganciato alle parole sentite: il testo resta quello dell'utente, i tempi arrivano dall'audio. */
 export function align(text, heard, duration) {
   const P = tokens(text); if (!P.length) return heard;
@@ -176,10 +205,11 @@ export function align(text, heard, duration) {
   if (!heard.length) return null;
   const A = P.map(norm), B = heard.map((h) => norm(h.w)), n = A.length, m = B.length, gap = -0.45, W = m + 1;
   const D = new Float32Array((n + 1) * W), T = new Uint8Array((n + 1) * W);
-  for (let i = 1; i <= n; i++) { D[i * W] = i * gap; T[i * W] = 1; }
+  const free = -0.02; // righe incollate prima o dopo il pezzo sentito (canzone intera, video corto): saltarle non costa quasi niente
+  for (let i = 1; i <= n; i++) { D[i * W] = i * free; T[i * W] = 1; }
   for (let j = 1; j <= m; j++) { D[j] = j * gap; T[j] = 2; }
   for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
-    const s = similarity(A[i - 1], B[j - 1]), d = D[(i - 1) * W + j - 1] + (s > 0.5 ? s : s - 0.6), u = D[(i - 1) * W + j] + gap, l = D[i * W + j - 1] + gap;
+    const s = similarity(A[i - 1], B[j - 1]), d = D[(i - 1) * W + j - 1] + (s > 0.5 ? s : s - 0.6), u = D[(i - 1) * W + j] + (j === m ? free : gap), l = D[i * W + j - 1] + gap;
     if (d >= u && d >= l) { D[i * W + j] = d; T[i * W + j] = 0; } else if (u >= l) { D[i * W + j] = u; T[i * W + j] = 1; } else { D[i * W + j] = l; T[i * W + j] = 2; }
   }
   const time = new Array(n).fill(null);
@@ -194,6 +224,7 @@ export function align(text, heard, duration) {
     if (time[i]) { out.push({ w: clean(P[i]) || P[i], s: time[i][0], e: time[i][1], ...(LS.has(i) ? { ls: true } : {}) }); i++; continue; }
     let k = i; while (k < n && !time[k]) k++;
     const from = i ? time[i - 1][1] : Math.max(0, (time[k]?.[0] ?? duration) - (k - i) * 0.35), to = k < n ? time[k][0] : Math.min(duration, from + (k - i) * 0.35), step = Math.max(0.05, (to - from) / (k - i));
+    if ((!i || k === n) && k - i > 3 && (to - from) / (k - i) < 0.12) { i = k; continue; } // non c'è posto: queste righe non sono in questo pezzo
     for (let q = i; q < k; q++) out.push({ w: clean(P[q]) || P[q], s: from + (q - i) * step, e: from + (q - i + 0.9) * step, ...(LS.has(q) ? { ls: true } : {}) });
     i = k;
   }
@@ -232,10 +263,12 @@ export function markKeys(words, rate = 0.25, seed = 1) {
 
 // ── Dizionario che impara: ogni parola o frase che correggi la ricorda, e la volta dopo la scrive giusta da solo.
 const SEED = [[["chiano", "e", "macchiavelli"], "Kiane Machiavelli"], [["kiane", "e", "machiavelli"], "Kiane Machiavelli"], [["macchiavelli"], "Machiavelli"], [["chiane"], "Kiane"], [["kiane"], "Kiane"]];
-export function dict() { try { return [...JSON.parse(localStorage.getItem("rm_dict") || "[]"), ...SEED]; } catch { return SEED; } }
+/** Si impara solo da parole vere: «la» corretto in «una» vale per quel punto, non per tutti i «la» del testo. */
+const worth = (from) => from.some((w) => w.length >= 4 && !STOP.has(w));
+export function dict() { try { return [...JSON.parse(localStorage.getItem("rm_dict") || "[]").filter(([f]) => worth(f)), ...SEED]; } catch { return SEED; } }
 /** Impara: le parole sentite (prima) diventano quelle che hai scritto (dopo). */
 export function learn(before, after) {
-  const from = before.map(norm).filter(Boolean), to = after.trim(); if (!from.length || !to || from.length > 6) return;
+  const from = before.map(norm).filter(Boolean), to = after.trim(); if (!from.length || !to || from.length > 6 || !worth(from)) return;
   if (from.join(" ") === tokens(to).map(norm).join(" ")) return; // cambiato solo maiuscole o punteggiatura: niente da imparare
   let L = []; try { L = JSON.parse(localStorage.getItem("rm_dict") || "[]"); } catch {}
   L = L.filter(([f]) => f.join(" ") !== from.join(" ")); L.unshift([from, to]); localStorage.setItem("rm_dict", JSON.stringify(L.slice(0, 500)));

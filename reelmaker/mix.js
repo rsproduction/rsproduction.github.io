@@ -1,6 +1,6 @@
 // REEL MAKER web — il mazzo: dà a ogni Reel una combinazione sua (stile, composizione del testo, colori, immagine, stacchi, ritmo).
 // Nello stesso lavoro una carta non torna finché non sono uscite tutte le altre.
-import { STYLES } from "./render.js";
+import { STYLES, SIMPLE } from "./render.js";
 import { FONTS, preset, COUNT } from "./textlib.js";
 
 export const rng = (seed) => { let s = (seed * 2654435761) >>> 0 || 1; return () => ((s = (s ^ (s << 13)) >>> 0, s = (s ^ (s >>> 17)) >>> 0, s = (s ^ (s << 5)) >>> 0) / 4294967296); };
@@ -41,6 +41,10 @@ function styleDeck(keys, n, r) {
 /** Una combinazione per ogni Reel. Con uno stile scelto il carattere resta quello, tutto il resto cambia. */
 export function recipes(m, n, seed) {
   const r = rng(seed + 17), calm = m.opts?.reduceFlashes, keys = Object.keys(STYLES);
+  if (m.simple && (!m.style || SIMPLE[m.style])) { // testo semplice: scritta e immagine pulite, stacchi netti; cambiano pezzo di canzone, clip, ritmo e inquadrature
+    const st = deck(Object.keys(SIMPLE), n, r), rh = deck(RHYTHM, n, r), cam = deck(FRAMING, n, r);
+    return Array.from({ length: n }, (_, i) => ({ style: m.style || st[i], lay: "frase", y: null, pal: null, img: "pulito", cut: "netto", frame: "pieno", dens: rh[i], cam: cam[i] }));
+  }
   const st = m.style ? [] : styleDeck(keys, n, r), img = deck(IMG, n, r), cut = deck(calm ? CALM : CUT, n, r), fr = deck(FRAME, n, r), rh = deck(RHYTHM, n, r), cam = deck(FRAMING, n, r), pal = deck(PALS.map((_, i) => i), n, r);
   const own = m.style ? [...new Set([...(STYLES[m.style]?.lays || []), ...LAYS])] : null, lays = own && deck(own, n, r), cnt = {}, seen = new Set(), any = (l) => l[Math.floor(r() * l.length)];
   return Array.from({ length: n }, (_, i) => {

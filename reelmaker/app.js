@@ -1461,7 +1461,7 @@ async function shareOne(f) {
   if (PHONE && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === "AbortError") return false; } }
   download(f); return true;
 }
-initLab({ ask, openVideo, count, wake, share: shareOne });
+initLab({ phone: PHONE, ask, openVideo, count, wake, share: shareOne });
 
 // ── Salva tanti Reel: uno alla volta, ognuno esce dalla memoria appena è salvato.
 const GROUP = 10; // iPhone vuole un tocco per ogni salvataggio nelle Foto: li do a gruppi

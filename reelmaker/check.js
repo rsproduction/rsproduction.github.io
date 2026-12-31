@@ -67,7 +67,7 @@ async function look(track, dur, onP, signal) {
 }
 
 /** Controlla un file: elenco di { s: "ok" | "warn" | "no", t: titolo, d: spiegazione }. */
-export async function check(file, onP = () => {}, signal) {
+export async function check(file, onP = () => {}, signal, heard = null) { // heard: audio già letto, per non tenerlo in memoria due volte
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   const [v, a] = await Promise.all([input.getPrimaryVideoTrack(), input.getPrimaryAudioTrack()]), out = [], add = (s, t, d) => out.push({ s, t, d });
   if (!v) throw new Error("Nel file non c'è video.");
@@ -84,9 +84,12 @@ export async function check(file, onP = () => {}, signal) {
   if (!a) add("no", "Audio", "Non c'è l'audio.");
   else {
     const ad = await a.computeDuration(); add(vd - ad > 0.25 ? "no" : "ok", "Audio fino alla fine", vd - ad > 0.25 ? `Finisce ${it(vd - ad)} s prima del video` : "Dura quanto il video");
-    const buf = await loadAudio(file); onP(0.2);
-    const L = await loudness(buf, signal), z = tail(buf); onP(0.45);
-    if (L.lufs === -Infinity) add("no", "Volume", "L'audio c'è ma è muto.");
+    let L = null, z = 0;
+    try { const buf = heard || (await loadAudio(file)); onP(0.2); L = await loudness(buf, signal); z = tail(buf); }
+    catch (e) { if (e?.name === "AbortError") throw e; console.warn(e); }
+    onP(0.45);
+    if (!L) add("warn", "Volume", "Questo browser non riesce a leggere l'audio: volume e picchi non controllati.");
+    else if (L.lufs === -Infinity) add("no", "Volume", "L'audio c'è ma è muto.");
     else {
       add(L.lufs < -19 ? "warn" : "ok", "Volume", `${it(L.lufs)} LUFS${L.lufs < -19 ? ": basso, accanto agli altri si sentirà piano" : L.lufs > -13 ? ": forte, le app lo abbassano da sole. Il master va bene così." : ""}`);
       add(L.peak > 0.1 ? "warn" : "ok", "Picchi", `${it(L.peak)} dBTP${L.peak > 0.1 ? ": può distorcere dopo la compressione delle app" : ""}`);

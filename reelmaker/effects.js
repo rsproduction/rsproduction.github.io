@@ -104,14 +104,14 @@ export const FACES = {
   passamontagna: { name: "Passamontagna", ico: "🥷" }, robot: { name: "Robot", ico: "🤖" }, teschio: { name: "Teschio neon", ico: "💀" },
 };
 
-/** «1,5M», «100K», «+1.000 €»: il numero e quello che gli sta intorno. Il punto è delle migliaia solo davanti a tre cifre. */
+/** «1,5M», «100K», «+1.000 €»: il numero e quello che gli sta intorno. Punto e virgola sono delle migliaia solo davanti a tre cifre, mai dopo uno zero né con K e M («1,125M»). */
 export function figure(s) {
   const m = /^(\D*?)(-?\d(?:[\d.,\s]*\d)?)([^]*)$/.exec(String(s ?? "").trim()); if (!m) return { n: null, dec: 0, pre: String(s ?? "").trim(), post: "" };
   let x = m[2].replace(/\s/g, ""); const a = x.lastIndexOf("."), b = x.lastIndexOf(",");
   if (a >= 0 && b >= 0) x = a > b ? x.replace(/,/g, "") : x.replace(/\./g, "").replace(",", ".");
-  else if (/^-?\d{1,3}(\.\d{3})+$/.test(x) || (x.match(/\./g) || []).length > 1) x = x.replace(/\./g, "");
-  else x = (x.match(/,/g) || []).length > 1 ? x.replace(/,/g, "") : x.replace(",", ".");
-  return { n: parseFloat(x) || 0, dec: Math.min(2, (x.split(".")[1] || "").length), pre: m[1], post: m[3] };
+  else if ((x.match(/[.,]/g) || []).length > 1 || (/^-?[1-9]\d{0,2}[.,]\d{3}$/.test(x) && !/^\s*([kmb]|mln|mld)(?![a-z])/i.test(m[3]))) x = x.replace(/[.,]/g, "");
+  else x = x.replace(",", ".");
+  return { n: parseFloat(x) || 0, dec: Math.min(3, (x.split(".")[1] || "").length), pre: m[1], post: m[3] };
 }
 function pulse(c) { let b = -9; for (const x of c.beats) { if (x > c.t) break; b = x; } return b < 0 ? 0 : Math.exp(-(c.t - b) * 7); }
 const ink = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) > 140 ? "#000" : "#fff"; };

@@ -11,7 +11,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const clock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${(Math.max(0, s) % 60).toFixed(1).padStart(4, "0")}`;
 const COLORS = ["#ffffff", "#ff6a13", "#ffd400", "#ff2d2d", "#ff2d8a", "#a34bff", "#2f7bff", "#39e6ff", "#2ddf6b", "#000000"];
 const EMO = ["😎", "🥶", "😈", "👽", "🤡", "💀", "🐺", "🦍", "🔥", "💎", "👑", "🌹"];
-const MAX = 600;
+const MAX = () => (app.phone ? 300 : 600); // secondi: sul telefono audio e video insieme devono stare in memoria
 let app = {}, X = null, ctl = null; // X = il lavoro aperto
 
 // ── lavoro in corso (dentro la finestra: le altre schermate restano sotto)
@@ -25,7 +25,7 @@ const say = (t) => { $("#labMsg").textContent = t || ""; $("#labMsg").hidden = !
 const oops = (e, f, sig) => { busy.off(sig); if (e?.name !== "AbortError" && !sig?.aborted) { console.warn(e); say(e?.message || f); } };
 
 function stop() { if (!X) return; X.v?.pause(); cancelAnimationFrame(X.raf); X.raf = 0; const u = $("#labPlay use"); if (u) u.setAttribute("href", "#i-play"); }
-function drop() { if (!X) return; stop(); if (X.v) { X.v.onseeked = X.v.onended = null; X.v.removeAttribute("src"); X.v.load(); URL.revokeObjectURL(X.url); } X.painter?.free(); if (X.buf) X.buf.width = X.buf.height = 0; X = null; }
+function drop() { if (!X) return; stop(); if (X.v) { X.v.onseeked = X.v.onloadeddata = X.v.onended = null; X.v.removeAttribute("src"); X.v.load(); URL.revokeObjectURL(X.url); } X.painter?.free(); if (X.buf) X.buf.width = X.buf.height = 0; X = null; }
 
 const TITLE = { effetti: ['EFF<span class="o">ETTI</span>', "Scritte dietro la testa, neon, zoom a tempo, timbri. Il video resta intero, con il suo audio."],
   volti: ['VO<span class="o">LTI</span>', "Copro i volti e li seguo da solo: sfocato, pixel, emoji o maschera. Il video non esce da qui."],
@@ -37,6 +37,19 @@ export function openLab(mode) {
   $("#labDeepRow").hidden = mode !== "volti"; if (!$("#lab").open) $("#lab").showModal();
 }
 
+/** L'encoder AAC dei browser accetta di sicuro solo 44,1 e 48 kHz: il resto lo porto a 48. */
+async function usual(b) {
+  if (b.sampleRate === 44100 || b.sampleRate === 48000) return b;
+  const c = new OfflineAudioContext(2, Math.max(1, Math.round(b.duration * 48000)), 48000), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(); return c.startRendering();
+}
+
+/** Aspetta che il video si possa disegnare. iPhone a volte legge solo la durata finché non ci si sposta: mi sposto io, e dopo 5 secondi vado avanti lo stesso. */
+const ready = (v, sig) => new Promise((ok, no) => {
+  const tm = setTimeout(() => (v.readyState >= 1 ? ok() : no(new Error("Il browser non riesce ad aprire questo video."))), 5000), end = (f, x) => { clearTimeout(tm); v.onloadedmetadata = v.onloadeddata = v.onseeked = v.onerror = null; f(x); };
+  v.onloadedmetadata = () => { try { v.currentTime = 0.05; } catch {} }; v.onloadeddata = v.onseeked = () => { if (v.readyState >= 2) end(ok); };
+  v.onerror = () => end(no, new Error("Il browser non riesce ad aprire questo video.")); sig.addEventListener("abort", () => end(no, new DOMException("Annullato", "AbortError")), { once: true }); v.load();
+});
+
 async function open(f) {
   const x = X, mode = x.mode; say("");
   if (mode === "controllo") return verdict(f, true);
@@ -45,28 +58,27 @@ async function open(f) {
     const info = await probe(f);
     if (!info.hasVideo) throw new Error("Nel file non c'è video.");
     if (!info.canDecodeVideo) throw new Error("Il browser non riesce a leggere questo video. Prova a esportarlo in H.264.");
-    if (info.duration > MAX) throw new Error("Massimo 10 minuti: scegli un video più corto.");
+    if (info.duration > MAX()) throw new Error(`Massimo ${MAX() / 60} minuti: scegli un video più corto.`);
     const ok = await support(); if (!ok.ok) throw new Error(ok.why);
     const k = Math.min(1, 1920 / Math.max(info.width, info.height)), even = (n) => Math.max(2, Math.round((n * k) / 2) * 2);
     const W = even(info.width), H = even(info.height), fps = await fpsOf(f);
-    const audio = info.hasAudio ? await loadAudio(f) : null, an = audio ? analyse(audio) : { beats: [], strong: [] };
+    const audio = info.hasAudio ? await usual(await loadAudio(f)) : null, an = audio ? analyse(audio) : { beats: [], strong: [] };
     if (sig.aborted || X !== x) return busy.off(sig);
     busy.set(0.1, mode === "volti" ? "Cerco i volti" : "Preparo il riconoscimento");
     const tracks = await track(f, info.duration, mode === "volti" && $("#labDeep").checked, (p) => busy.set(0.1 + p * 0.85, "Cerco i volti"), sig);
     const seg = mode === "effetti" ? await loadBody() : null;
     if (sig.aborted || X !== x) return busy.off(sig);
     const p = Math.min(1, 960 / Math.max(W, H)), cv = $("#labCv"); cv.width = Math.round(W * p); cv.height = Math.round(H * p);
-    const v = document.createElement("video"); v.playsInline = true; v.preload = "auto"; const url = URL.createObjectURL(f); v.src = url;
+    const v = document.createElement("video"); v.playsInline = true; v.muted = true; v.preload = "auto"; const url = URL.createObjectURL(f); v.src = url;
     Object.assign(X, { file: f, info, W, H, fps, dur: info.duration, audio, beats: an.beats, strong: an.strong, tracks, seg, v, url, sel: -1, t: 0, buf: Object.assign(document.createElement("canvas"), { width: cv.width, height: cv.height }),
       painter: new Painter(seg && new Cutter(seg)), plan: { fx: [], faces: mode === "volti" ? { mode: "sfoca", emoji: "😎", off: new Set() } : null } });
-    v.onseeked = () => X?.v === v && paint(); v.onended = () => { stop(); };
-    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("Il browser non riesce ad aprire questo video.")); sig.addEventListener("abort", () => no(new DOMException("Annullato", "AbortError")), { once: true }); v.load(); });
-    if (X !== x) return busy.off(sig); busy.off(sig); $("#labStart").hidden = true; $("#labEdit").hidden = false; $("#labGo").hidden = false; $("#labGo").textContent = "Crea il video";
+    await ready(v, sig); if (X !== x) return busy.off(sig);
+    v.onseeked = v.onloadeddata = () => X?.v === v && paint(); v.onended = () => { stop(); }; busy.off(sig); $("#labStart").hidden = true; $("#labEdit").hidden = false; $("#labGo").hidden = false; $("#labGo").textContent = "Crea il video";
     $("#labFx").hidden = mode !== "effetti"; $("#labVolti").hidden = mode !== "volti";
     if (mode === "effetti" && !tracks.length) say("Non ho trovato volti: gli effetti che seguono il viso restano al centro.");
     if (mode === "volti" && !tracks.length) say("Non ho trovato volti. Coprili a mano, o riprova con «Cerca anche i volti piccoli».");
     ui(); go(Math.min(0.1, X.dur / 2));
-  } catch (e) { if (x.v) { x.v.onseeked = null; URL.revokeObjectURL(x.url); x.v = null; } oops(e, "Non riesco ad aprire questo video.", sig); }
+  } catch (e) { if (x.v) { x.v.onseeked = x.v.onloadeddata = null; URL.revokeObjectURL(x.url); x.v = null; } oops(e, "Non riesco ad aprire questo video.", sig); }
 }
 
 // ── anteprima
@@ -82,7 +94,7 @@ function go(t) { X.v.currentTime = Math.max(0, Math.min(X.dur - 0.05, t)); }
 function play() {
   if (!X.v.paused) { stop(); return paint(); }
   if (X.v.currentTime >= X.dur - 0.1) X.v.currentTime = 0;
-  const x = X; X.v.play().then(() => { if (X !== x) return; $("#labPlay use").setAttribute("href", "#i-pause"); let last = -1; const loop = () => { if (X !== x || x.v.paused) return; if (x.v.currentTime !== last) { last = x.v.currentTime; paint(); } x.raf = requestAnimationFrame(loop); }; loop(); }).catch(() => {});
+  const x = X; X.v.muted = false; X.v.play().then(() => { if (X !== x) return; $("#labPlay use").setAttribute("href", "#i-pause"); let last = -1; const loop = () => { if (X !== x || x.v.paused) return; if (x.v.currentTime !== last) { last = x.v.currentTime; paint(); } x.raf = requestAnimationFrame(loop); }; loop(); }).catch(() => {});
 }
 
 // ── comandi
@@ -155,16 +167,16 @@ async function create() {
     }
     await sounding; await out.finalize();
     const f = new File([out.target.buffer], `${x.file.name.replace(/\.[^.]+$/, "")} - ${x.mode === "effetti" ? "effetti" : "volti"}.mp4`, { type: "video/mp4" });
-    app.wake(false); if (X !== x) return; app.count("salvati", 1, { modo: x.mode }); await verdict(f, false);
+    app.wake(false); if (X !== x) return; app.count("salvati", 1, { modo: x.mode }); await verdict(f, false, x.audio);
   } catch (e) { await out?.cancel().catch(() => {}); app.wake(false); oops(e, "Non sono riuscito a creare il video.", sig); }
   finally { painter?.free(); for (const c of big) c.width = c.height = 0; }
 }
 
 // ── controllo
 let done = null;
-async function verdict(f, only) {
+async function verdict(f, only, audio) {
   const x = X; say(""); const sig = busy.on("Controllo il video"); let L = null;
-  try { L = await check(f, (p) => sig.aborted || busy.set(p), sig); }
+  try { L = await check(f, (p) => sig.aborted || busy.set(p), sig, audio); }
   catch (e) { if (only || X !== x) return oops(e, "Non riesco a controllare questo video.", sig); console.warn(e); L = []; } // il video è già pronto: il controllo non lo deve bloccare
   busy.off(sig); if (X !== x) return; done = f; x.saved = only;
   const bad = L.filter((r) => r.s === "no").length, w = L.filter((r) => r.s === "warn").length;
@@ -182,7 +194,7 @@ export function initLab(deps) {
   $("#pickLab").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f && X) open(f); };
   $("#labClose").onclick = async () => { const lost = done && X && !X.saved ? "Chiudo? Il video creato non è ancora salvato." : !X?.v || $("#labEdit").hidden ? "" : X.plan.fx.length ? "Chiudo? Gli effetti messi si perdono." : X.touched ? "Chiudo? Il lavoro sui volti si perde." : ""; if (lost && !(await app.ask(lost, "Chiudi", "Resta qui"))) return; $("#lab").close(); };
   $("#lab").addEventListener("cancel", (e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); $("#labClose").click(); });
-  $("#lab").addEventListener("close", () => { ctl?.abort(); drop(); done = null; busy.off(); });
+  $("#lab").addEventListener("close", () => { if ($("#lab").open) return; /* già riaperta: openLab ha ripulito, non tocco il lavoro nuovo */ ctl?.abort(); drop(); done = null; busy.off(); });
   $("#labStop").onclick = () => ctl?.abort();
   $("#labPlay").onclick = play; $("#labSeek").oninput = (e) => { stop(); go(+e.target.value * X.dur); };
   $("#labTrack").onclick = (e) => { const r = $("#labTrack").getBoundingClientRect(); stop(); go(((e.clientX - r.left) / r.width) * X.dur); };
@@ -201,6 +213,6 @@ export function initLab(deps) {
   $("#handSize").oninput = (e) => { if (!X.hand) return; for (const p of X.hand.s) { const cx = p.x + p.w / 2, cy = p.y + p.h / 2, k = +e.target.value / p.w; p.w *= k; p.h *= k; p.x = cx - p.w / 2; p.y = cy - p.h / 2; } paint(); };
   $("#handHold").oninput = (e) => { if (!X.hand) return; X.hand.hold = +e.target.value; uiFaces(); paint(); };
   $("#resSave").onclick = async () => { const x = X; if (await app.share(done)) x.saved = true; };
-  $("#resText").onclick = () => { const f = done; $("#lab").close(); app.openVideo(f); };
+  $("#resText").onclick = async () => { const f = done; if (X && !X.saved && !(await app.ask("Passo al testo? Il video senza testo non è ancora salvato: se poi torni indietro si perde.", "Continua", "Prima lo salvo"))) return; $("#lab").close(); app.openVideo(f); };
   $("#resBack").onclick = () => { $("#labRes").hidden = true; $("#labEdit").hidden = $("#labGo").hidden = false; paint(); };
 }

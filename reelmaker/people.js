@@ -81,7 +81,7 @@ export async function track(file, dur, deep, onP = () => {}, signal) {
   const k = Math.min(1, 960 / Math.max(v.displayWidth, v.displayHeight)), w = Math.round(v.displayWidth * k), h = Math.round(v.displayHeight * k);
   const sink = new CanvasSink(v, { width: w, height: h, fit: "fill", poolSize: 2 });
   const times = []; for (let t = 0; t < dur; t += 1 / RATE) times.push(t);
-  const all = [], eye = document.createElement("canvas"); eye.width = eye.height = 24; const eg = eye.getContext("2d", { willReadFrequently: true });
+  const all = [], jumps = [], eye = document.createElement("canvas"); eye.width = eye.height = 24; const eg = eye.getContext("2d", { willReadFrequently: true });
   let n = 0, old = null, oldH = null, cutAt = -1;
   for await (const c of sink.canvasesAtTimestamps(times)) {
     if (signal?.aborted) throw new DOMException("Annullato", "AbortError");
@@ -90,7 +90,7 @@ export async function track(file, dur, deep, onP = () => {}, signal) {
     eg.drawImage(c.canvas, 0, 0, 24, 24); const px = eg.getImageData(0, 0, 24, 24).data; let diff = 0, hue = 0; const H = new Float32Array(64);
     for (let i = 0; i < px.length; i += 4) { H[(px[i] >> 6) * 16 + (px[i + 1] >> 6) * 4 + (px[i + 2] >> 6)]++; if (old) diff += Math.abs(px[i] - old[i]) + Math.abs(px[i + 1] - old[i + 1]) + Math.abs(px[i + 2] - old[i + 2]); }
     if (oldH) for (let i = 0; i < 64; i++) hue += Math.abs(H[i] - oldH[i]);
-    if (diff / 1728 > 38 && hue / 1152 > 0.18) cutAt = t; old = px; oldH = H;
+    if (diff / 1728 > 38 && hue / 1152 > 0.18) cutAt = t; jumps.push([t, diff / 1728]); old = px; oldH = H;
     const near = all.filter((o) => t - o.s[o.s.length - 1].t < 0.9), free = new Set(near.filter((o) => o.s[o.s.length - 1].t >= cutAt));
     for (const f of detect(det, c.canvas, w, h, deep, near.map((o) => o.s[o.s.length - 1]))) {
       let best = null, bv = 0.12;
@@ -101,9 +101,21 @@ export async function track(file, dur, deep, onP = () => {}, signal) {
     if (n % 4 === 0) { onP(n / times.length); await new Promise((r) => setTimeout(r)); }
   }
   // visto una volta sola: lo tengo se è sicuro (inquadrature lampo), se no è quasi sempre un errore
-  return all.filter((o) => o.s.length > 1 || dur < 0.5 || o.s[0].q >= 0.8).map((o, id) => ({ id, q: o.s.reduce((a, p) => a + p.q, 0) / o.s.length, s: smooth(o.s) }));
+  const good = all.filter((o) => o.s.length > 1 || dur < 0.5 || o.s[0].q >= 0.8), at = softCuts(jumps);
+  return good.flatMap((o) => split(o.s, at)).map((s) => ({ s })).map((o, id) => ({ id, q: o.s.reduce((a, p) => a + p.q, 0) / o.s.length, s: smooth(o.s) }));
 }
 
+/** Stacchi tra inquadrature simili (stessa stanza, stessi colori): un salto isolato, molto più forte dei fotogrammi intorno. D = [[t, quanto cambia]]. */
+export function softCuts(D) {
+  return D.filter(([, d], i) => {
+    if (d < 9) return false; const by = []; for (let k = -4; k <= 4; k++) if (k && D[i + k]) by.push(D[i + k][1]);
+    by.sort((a, b) => a - b); return d > 2.5 * (by[by.length >> 1] || 0) && d >= Math.max(D[i - 1]?.[1] || 0, D[i + 1]?.[1] || 0);
+  }).map(([t]) => t);
+}
+/** Taglia un volto a ogni stacco: un volto diviso resta coperto, due persone unite no. */
+function split(s, at) {
+  const out = [[]]; for (const p of s) { const c = out[out.length - 1], l = c[c.length - 1]; if (l && at.some((t) => t > l.t && t <= p.t)) out.push([p]); else c.push(p); } return out;
+}
 function smooth(s) {
   const K = [0.25, 0.5, 0.25];
   return s.map((p, i) => {

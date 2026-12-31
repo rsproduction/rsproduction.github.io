@@ -8,6 +8,7 @@ import { loadFontList, FONTS, preset, COUNT, CATS, EMOJI, ensureFont } from "./t
 import { exportReel, support, frames, frameAt, forget as forgetSinks } from "./export.js";
 import { M, QUANDO, NET_NAME, connect, forget as forgetMarimar, refresh, label, send, setCode } from "./marimar.js";
 import * as J from "./jobs.js";
+import { initLab, openCheck } from "./lab.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -265,7 +266,7 @@ function openSetup() {
   $("#styleTitle").textContent = S.simple ? "Il colore del testo" : "Lo stile";
   show("setup"); setMine(S.mine); artUi();
   $("#autoTxt").textContent = S.mode === "montaggio" ? "Ascolto la canzone e scrivo ogni parola a tempo. Poi puoi correggerla." : "Ascolto il video e scrivo ogni parola a tempo. Poi puoi correggerla.";
-  renderStyles(); renderOpts(); startPreviews(); if (S.simple) $(".regs").open = true; // maiuscolo o minuscolo: si vede subito
+  renderStyles(); renderMine(); renderOpts(); startPreviews(); if (S.simple) $(".regs").open = true; // maiuscolo o minuscolo: si vede subito
 }
 $("#setupBack").onclick = () => goHome();
 function setMine(m) {
@@ -308,6 +309,29 @@ function startPreviews() {
   document.fonts.ready.then(loop);
 }
 function stopPreviews() { cancelAnimationFrame(prevRaf); }
+
+// ── I MIEI STILI: stile, carattere e regolazioni salvati con un nome (su questo dispositivo)
+const myStyles = () => { try { const l = JSON.parse(localStorage.getItem("rm_stili") || "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
+const putStyles = (l) => { try { localStorage.setItem("rm_stili", JSON.stringify(l)); } catch { toast("Memoria piena: non riesco a salvare lo stile."); } renderMine(); };
+const KEPT = ["maxDur", "intensity", "beatSync", "reduceFlashes", "emoji", "caseS", "caseM"];
+function renderMine() {
+  const L = myStyles().filter((x) => !!x.simple === !!S.simple);
+  $("#myStyles").innerHTML = `<button class="o" data-new>＋ Salva questo</button>` + L.map((x) => `<span class="mychip"><button data-id="${esc(x.id)}">${esc(x.name)}</button><button data-del="${esc(x.id)}" aria-label="Elimina ${esc(x.name)}">×</button></span>`).join("");
+  $("#myStyles [data-new]").onclick = async () => {
+    const name = await askName(S.font ? S.font[0] : S.style ? styleName(S.style) : "Il mio stile"); if (!name) return;
+    putStyles([...myStyles().filter((x) => x.name !== name || !!x.simple !== !!S.simple), { id: Date.now().toString(36), name, simple: !!S.simple, style: S.style, font: S.font, opts: Object.fromEntries(KEPT.map((k) => [k, S.opts[k]])) }]); toast("Stile salvato ✓");
+  };
+  $("#myStyles").querySelectorAll("[data-id]").forEach((b) => (b.onclick = () => { const x = myStyles().find((y) => y.id === b.dataset.id); if (!x) return; S.style = x.style; S.font = x.font; if (S.whole && !S.style) S.style = "giallo"; Object.assign(S.opts, x.opts); saveOpts(); renderStyles(); renderOpts(); startPreviews(); toast(`«${x.name}» pronto`); }));
+  $("#myStyles").querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => { const x = myStyles().find((y) => y.id === b.dataset.del); if (x && (await ask(`Elimino lo stile «${x.name}»?`, "Elimina"))) putStyles(myStyles().filter((y) => y.id !== x.id)); }));
+}
+function askName(now) {
+  return new Promise((ok) => {
+    let out = null; const d = $("#nameDlg"), i = $("#nameIn"); i.value = now;
+    $("#nameOk").onclick = () => { out = i.value.trim().slice(0, 30); if (out) d.close(); }; $("#nameNo").onclick = () => d.close();
+    i.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("#nameOk").click(); } };
+    d.addEventListener("close", () => ok(out), { once: true }); d.showModal(); i.select();
+  });
+}
 
 function renderOpts() {
   const o = S.opts;
@@ -1397,7 +1421,7 @@ async function saveReels(reels) {
     toShare = got; afterShare = null; $("#readyClose").textContent = "Chiudi";
     $("#readyTitle").textContent = reels.length > 1 ? `${reels.length} REEL PRONTI` : "REEL PRONTO";
     $("#readyText").textContent = IOS ? "Tocca «Salva nelle Foto», poi «Salva video»." : "Tocca per scaricarlo o mandarlo.";
-    $("#readyIn").hidden = got.length !== 1;
+    $("#readyIn").hidden = $("#readyCheck").hidden = got.length !== 1;
     $("#ready").showModal();
   } catch (e) { exp.off(); fail(e, "Esportazione non riuscita."); }
 }
@@ -1423,6 +1447,7 @@ $("#fcSend").onclick = async () => {
 };
 $("#saveAll").onclick = async () => { pause(false); if (S.reels.length > KEEP) return openBulk(); if (await ask(`Salvare tutti i ${S.reels.length} Reel?`, "Salva nelle Foto")) saveReels(S.reels); };
 $("#readyIn").onclick = () => { inReel = toShare[0][0]; $("#ready").close(); $("#inDlg").showModal(); };
+$("#readyCheck").onclick = () => openCheck(fileOf(...toShare[0]));
 $("#readyClose").onclick = () => { $("#ready").close(); const f = afterShare; afterShare = null; toShare = []; f?.(false); };
 $("#readyShare").onclick = async () => {
   const fs = toShare.map(([r, b]) => fileOf(r, b)), next = afterShare;
@@ -1430,6 +1455,13 @@ $("#readyShare").onclick = async () => {
   try { if (navigator.canShare?.({ files: fs })) { await navigator.share({ files: fs }); if (next) { afterShare = null; toShare = []; $("#ready").close(); return next(true); } toast("Salvato ✓"); return; } } catch (e) { if (e.name === "AbortError") return; }
   fs.forEach(download); if (next) { afterShare = null; toShare = []; $("#ready").close(); next(true); }
 };
+
+/** Salva o condivide un file solo (EFFETTI e VOLTI). */
+async function shareOne(f) {
+  if (PHONE && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === "AbortError") return false; } }
+  download(f); return true;
+}
+initLab({ ask, openVideo, count, wake, share: shareOne });
 
 // ── Salva tanti Reel: uno alla volta, ognuno esce dalla memoria appena è salvato.
 const GROUP = 10; // iPhone vuole un tocco per ogni salvataggio nelle Foto: li do a gruppi

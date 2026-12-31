@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Anton&family=Dela+Gothic+One&family=Rubik+Wet+Paint&display=block" />
-  <link rel="stylesheet" href="app.css?v=26" />
+  <link rel="stylesheet" href="app.css?v=27" />
   <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
 </head>
 <body>
@@ -89,6 +89,11 @@
       <span class="txt"><b class="wide t16">AURA EDITS</b><small>Video aura + canzone che parte sul drop</small></span>
       <svg class="chev"><use href="#i-next"/></svg>
     </button>
+    <div class="tools3 mt10">
+      <button id="goFx"><span class="ibox">✨</span><b class="wide">EFFETTI</b><small>Dietro la testa, neon, zoom</small></button>
+      <button id="goFaces"><span class="ibox">🥷</span><b class="wide">VOLTI</b><small>Coprili: sfoca, maschere</small></button>
+      <button id="goCheck"><span class="ibox"><svg><use href="#i-check"/></svg></span><b class="wide">CONTROLLO</b><small>Il video è a posto?</small></button>
+    </div>
     <button class="rowcard mt10" id="goJobs">
       <span class="ibox dark"><svg><use href="#i-down"/></svg></span>
       <span class="txt"><b class="wide t16">I MIEI LAVORI</b><small id="jobsSub">Qui ritrovi tutto quello che crei</small></span>
@@ -120,6 +125,11 @@
       <div class="block nopad">
         <p class="wide t22 px" id="styleTitle">Lo stile</p>
         <div class="hscroll" id="styles"></div>
+      </div>
+      <div class="block">
+        <p class="wide t22">I miei stili</p>
+        <div class="chips" id="myStyles"></div>
+        <p class="sub">Salva stile e regolazioni di adesso: li ritrovi al prossimo lavoro.</p>
       </div>
       <div class="block" id="countBlock">
         <p class="wide t22">Quanti Reel</p>
@@ -247,6 +257,38 @@
     <div class="sheet-foot"><p class="missing" id="auraWhy" hidden></p><button class="big" id="auraGo">Crea 3 AURA EDITS</button></div>
   </dialog>
 
+  <!-- EFFETTI, VOLTI, CONTROLLO VIDEO -->
+  <dialog class="sheet full" id="lab">
+    <div class="sheet-bar"><button class="tbtn" id="labClose">Chiudi</button></div>
+    <div class="sheet-body" id="labBody">
+      <div id="labStart" class="labcol">
+        <div><p class="wide t26" id="labTitle"></p><p class="sub" id="labSub"></p></div>
+        <label class="pickrow" for="pickLab"><svg class="ic"><use href="#i-video"/></svg><span>Scegli il video</span><svg class="end"><use href="#i-next"/></svg></label>
+        <input type="file" id="pickLab" accept="video/*,.mov,.mp4,.m4v" hidden />
+        <label class="tog" id="labDeepRow">Cerca anche i volti piccoli (più lento)<input type="checkbox" id="labDeep" /><i></i></label>
+      </div>
+      <div id="labEdit" class="labcol" hidden>
+        <div class="labstage"><canvas id="labCv"></canvas></div>
+        <div class="labplay"><button id="labPlay" aria-label="Riproduci"><svg><use href="#i-play"/></svg></button><input type="range" id="labSeek" min="0" max="1" step="0.001" value="0" aria-label="Posizione" /><b id="labClock"></b></div>
+        <div class="labtrack" id="labTrack"></div>
+        <div id="labFx" class="labcol"><div class="labpane" id="labPane" hidden></div><button class="big alt" id="labAuto">Fai tu, a tempo di musica</button><div id="labGrid"></div></div>
+        <div id="labVolti" class="labcol"><p class="sub" id="labCount"></p><div class="fxgrid" id="labModes"></div><div class="chips emochips" id="labEmo"></div>
+          <button class="big alt" id="handGo">Copri un volto a mano</button>
+          <div class="labpane" id="handPane" hidden><p class="sub" id="handTxt"></p><label class="sl">Grandezza<input type="range" id="handSize" min="0.05" max="0.8" step="0.01" value="0.2" /></label><label class="sl">Quanto resta dopo l'ultimo tocco<input type="range" id="handHold" min="0.1" max="15" step="0.1" value="2" /></label><div class="row-between"><button class="tbtn" id="handDel">Togli</button><button class="tbtn o" id="handOk">Fatto</button></div></div><p class="foot">Prima di pubblicare riguarda tutto il video: di spalle, di profilo o al buio un volto può sfuggire.</p></div>
+      </div>
+      <div id="labRes" class="labcol" hidden>
+        <div><p class="wide t24" id="resHead"></p><p class="sub" id="resName"></p></div>
+        <button class="big" id="resSave">Salva il video</button>
+        <button class="big alt" id="resText">Aggiungi il testo</button>
+        <button class="link" id="resBack">Torna a modificare</button>
+        <label class="big alt" for="pickLab" id="resOther">Controlla un altro video</label>
+        <div id="resList" class="cklist"></div>
+      </div>
+    </div>
+    <div class="sheet-foot"><p class="missing" id="labMsg" hidden></p><button class="big" id="labGo" hidden>Crea il video</button></div>
+    <div class="exporting" id="labBusy" hidden><b class="wide" id="labPct">0%</b><div class="bar"><i id="labBar"></i></div><p class="sub" id="labStage"></p><button class="link" id="labStop">Annulla</button></div>
+  </dialog>
+
   <!-- CAMBIA STILE (di un Reel) -->
   <dialog class="sheet low" id="styleSheet">
     <div class="sheet-body"><div class="row-between"><p class="wide t20">Cambia stile</p><button class="tbtn o" id="styleDone">Fine</button></div></div>
@@ -311,6 +353,12 @@
     <button class="big" id="artOk">Salva</button>
     <button class="abtn muted" id="artNo">Annulla</button>
   </dialog>
+  <dialog class="alert" id="nameDlg">
+    <p class="wide t20">SALVA LO STILE</p>
+    <input class="field" id="nameIn" placeholder="Nome" autocomplete="off" maxlength="30" enterkeyhint="done" />
+    <button class="big" id="nameOk">Salva</button>
+    <button class="abtn muted" id="nameNo">Annulla</button>
+  </dialog>
   <dialog class="alert" id="again">
     <p class="wide t20">RISCEGLI I VIDEO</p>
     <p class="sub">Testi, stili e tagli ci sono. I video non ci stavano nella memoria: scegli di nuovo questi.</p>
@@ -351,6 +399,7 @@
     <p class="sub" id="readyText"></p>
     <button class="big" id="readyShare">Salva nelle Foto</button>
     <button class="big alt" id="readyIn">Apri in…</button>
+    <button class="link" id="readyCheck">Controlla il video</button>
     <button class="abtn muted" id="readyClose">Chiudi</button>
   </dialog>
 
@@ -380,6 +429,6 @@
   </div>
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="app.js?v=26"></script>
+  <script type="module" src="app.js?v=27"></script>
 </body>
 </html>
